@@ -61,7 +61,7 @@
     "symfony/framework-bundle": "^8.1",
     "symfony/messenger": "^8.1",
     "symfony/scheduler": "^8.1",
-    "symfony/ux-twig-component": "^2.30",
+    "symfony/ux-twig-component": "^3.8",
     "symfony/validator": "^8.1",
     "symfony/var-dumper": "^8.1",
     "symfonycasts/tailwind-bundle": "^1.0"
