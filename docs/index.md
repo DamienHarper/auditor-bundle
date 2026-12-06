@@ -24,6 +24,8 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 🌐 **Built-in viewer** - Web interface at `/audit` telling each action as a readable phrase, compare revisions, link to it from your pages
 - 📜 **Histories across entities** - The history of a business object and of the entities attached to it, in the viewer or in your own pages (`<twig:DhAuditor:History>`)
 - 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`)
+- 🕵️ **Access log** - Tell who read or exported the audit: one Monolog line per viewer or export request, without filter values (opt-in `viewer.access_log`)
+- 🛡️ **IP anonymization** - Record anonymized client IPs (`anonymize_ip`)
 - 🧭 **Blame contexts** - Record how a change was made (console command, Messenger message, import…)
 - 🗑️ **Scheduled retention** - Prune old audit entries with Symfony Scheduler
 - 🖥️ **Console support** - Tracks changes made via console commands
@@ -79,6 +81,7 @@ flowchart TB
 | ConsoleUserProvider | (internal)                     | Tracks console command as user        |
 | ViewerController    | (internal)                     | Web UI for audit logs                 |
 | RoutingLoader       | (internal)                     | Loads viewer routes                   |
+| ViewerAccessListener | (internal)                    | Access log of the viewer (opt-in)     |
 
 ## 📋 Version Compatibility
 
