@@ -60,6 +60,7 @@ dh_auditor:
     timezone: 'UTC'                                 # timezone of created_at
     user_provider: 'dh_auditor.user_provider'       # service IDs
     security_provider: 'dh_auditor.security_provider'
+    anonymize_ip: false                             # store 192.168.1.0 for 192.168.1.42, whatever the security_provider
     role_checker: 'dh_auditor.role_checker'
     extra_data_provider: ~                          # opt-in, e.g. dh_auditor.extra_data_provider
     providers:
@@ -226,7 +227,8 @@ https://damienharper.github.io/auditor-docs/auditor-bundle/customization/histori
 
 All three are invokable services referenced by ID in `dh_auditor.yaml`. Defaults: `dh_auditor.user_provider`
 (Symfony token user: `getId()` if present, `getUserIdentifier()`, its class, and the impersonator on switch user),
-`dh_auditor.security_provider` (`[client IP, firewall name]`), `dh_auditor.role_checker`. During a console command
+`dh_auditor.security_provider` (`[client IP, firewall name]`; with `anonymize_ip: true` the IP it returns, from a
+custom provider too, is stored through `IpUtils::anonymize()`), `dh_auditor.role_checker`. During a console command
 (`messenger:consume` included) the user provider is replaced by the console one
 (`DH\AuditorBundle\User\ConsoleUserProviderInterface`, decoratable) and restored when the command ends.
 
