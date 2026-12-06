@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use DAMA\DoctrineTestBundle\DAMADoctrineTestBundle;
 use DH\AuditorBundle\DHAuditorBundle;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
@@ -19,4 +20,6 @@ return [
     TwigExtraBundle::class => ['all' => true],
     SymfonycastsTailwindBundle::class => ['all' => true],
     TwigComponentBundle::class => ['all' => true],
+    // environment of the tests of AuditAssertionsTrait (tests/Test/)
+    DAMADoctrineTestBundle::class => ['assertions' => true],
 ];

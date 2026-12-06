@@ -49,6 +49,7 @@
     }
   },
   "require-dev": {
+    "dama/doctrine-test-bundle": "^8.8",
     "dragonmantank/cron-expression": "^3.4",
     "gedmo/doctrine-extensions": "^3.0",
     "matthiasnoback/symfony-dependency-injection-test": "^6.0",
