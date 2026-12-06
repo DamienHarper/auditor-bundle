@@ -45,6 +45,14 @@ final class SecurityProviderTest extends TestCase
         $this->assertSame([null, null], new SecurityProvider(new RequestStack(), $this->firewallMap(), true)());
     }
 
+    public function testARequestWithoutClientIpGivesNoIp(): void
+    {
+        $request = Request::create('/');
+        $request->server->remove('REMOTE_ADDR');
+
+        $this->assertSame([null, null], new SecurityProvider(new RequestStack([$request]), $this->firewallMap(), true)());
+    }
+
     private function requestStack(string $ip): RequestStack
     {
         return new RequestStack([Request::create('/', server: ['REMOTE_ADDR' => $ip])]);
