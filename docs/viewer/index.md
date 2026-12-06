@@ -582,7 +582,8 @@ dh_auditor:
             viewer: false
 ```
 
-Routes are not registered, `/audit` returns 404.
+Routes are not registered, `/audit` returns 404. While auditor itself is disabled (`dh_auditor.enabled: false`, or
+`Configuration::disable()` at runtime), the viewer and the export both return 404.
 
 ---
 

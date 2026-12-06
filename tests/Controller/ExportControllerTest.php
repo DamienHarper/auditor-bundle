@@ -145,6 +145,14 @@ final class ExportControllerTest extends WebTestCase
         $this->assertSame(404, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testExportReturns404WhenAuditorIsDisabled(): void
+    {
+        $this->provider->getAuditor()->getConfiguration()->disable();
+
+        $this->client->request('GET', '/audit/export?format=csv');
+        $this->assertSame(404, $this->client->getResponse()->getStatusCode(), 'The export follows the viewer: no export while auditor is disabled.');
+    }
+
     public function testExportReturns403WhenRoleDenied(): void
     {
         $this->login(['ROLE_USER']);

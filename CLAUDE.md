@@ -90,7 +90,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `ViewerController` | `src/Controller/ViewerController.php` | `/audit` overview, object history (entity stream with id), entity stream, action (transaction route), user actions, revisions, compare |
 | `ExportController` | `src/Controller/ExportController.php` | `/audit/export`, streamed ndjson / json / csv |
 | `RoutingLoader` | `src/Routing/RoutingLoader.php` | Loader of type `auditor`; routes only exist when the viewer is enabled, export first |
-| `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer when auditor or the viewer is disabled |
+| `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer and the export when auditor or the viewer is disabled |
 | `ConsoleEventSubscriber` | `src/Event/ConsoleEventSubscriber.php` | Console user provider during commands |
 | `UserProvider`, `ConsoleUserProvider` | `src/User/` | Blame user with its class; the impersonator (switch user) apart |
 | `SecurityProvider`, `IpAnonymizingSecurityProvider`, `RoleChecker` | `src/Security/` | Client IP and firewall (anonymized with `anonymize_ip`); per-entity `roles.view` checks |
