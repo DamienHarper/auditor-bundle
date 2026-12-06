@@ -367,16 +367,35 @@ The rule must match the path the viewer is imported at: with `prefix: /admin`, w
 
 ### Access Log
 
-Each request of the viewer and of the export is logged at the `info` level, with MonologBundle in the `auditor`
-channel, so that who read or exported the audit can be told:
+The access log tells who read or exported the audit: one line per request of the viewer and of the export, at the
+`info` level, in the `auditor` channel with MonologBundle. It is off by default:
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                access_log: true
+```
 
 ```
-Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"entity":"App-Entity-User","format":"csv"},"user":"admin@example.com","ip":"192.168.1.42"}
+Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"status":200,"user":"admin@example.com","ip":"192.168.1.42"}
 ```
 
-The context holds the route, its parameters, the query string (the filters of a page or of an export), the user
-identifier (null for an anonymous request) and the client IP. A request denied by the `view` roles is logged too; a
-request to a disabled viewer is not. To keep these lines, route the channel to a handler of their own:
+The context holds:
+
+- `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows);
+- `query`: the query string, with the values of the filters replaced with `***`. Only the values of `format`,
+  `anonymize`, `entity`, `what`, `type`, `origin`, `when`, `attached`, `sort` and `page` are kept, when they are plain
+  words: a searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
+- `status`: the status code of the response. A request denied by the `view` roles is logged (`403`); a request to a
+  disabled viewer is not;
+- `user`: the user identifier, null for an anonymous request;
+- `ip`: the client IP given by the `security_provider`, as in the audit entries: anonymized with `anonymize_ip` and the
+  default security provider.
+
+To keep these lines apart, route the channel to a handler of its own:
 
 ```yaml
 # config/packages/monolog.yaml
@@ -389,6 +408,10 @@ monolog:
             level: info
             channels: [auditor]
 ```
+
+> [!NOTE]
+> The access log is an application log, written by Monolog: nothing goes to the audit tables, and reads of the audited
+> entities themselves (outside the viewer, or through the `<twig:DhAuditor:History>` component) are not logged.
 
 ## 🔗 URL Format
 

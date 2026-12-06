@@ -81,6 +81,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
@@ -452,6 +453,21 @@ class DHAuditorBundle extends AbstractBundle
         $isViewerEnabled = \is_array($config['viewer']) && ($config['viewer']['enabled'] ?? false);
         $builder->setParameter('dh_auditor.viewer_enabled', $isViewerEnabled);
 
+        // Access log of the viewer and of the export (opt-in), in the "auditor" channel with MonologBundle
+        if ($isViewerEnabled && true === ($config['viewer']['access_log'] ?? false)) {
+            $services->set(ViewerAccessListener::class)
+                ->args([
+                    new Reference(Configuration::class),
+                    new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    new Reference('security.token_storage', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                ])
+                ->tag('monolog.logger', ['channel' => 'auditor'])
+                // after ViewerEventSubscriber, which refuses the requests to a disabled viewer
+                ->tag('kernel.event_listener', ['event' => KernelEvents::CONTROLLER, 'method' => 'onController', 'priority' => -8])
+                ->tag('kernel.event_listener', ['event' => KernelEvents::RESPONSE, 'method' => 'onResponse'])
+            ;
+        }
+
         // Activity Graph Provider
         $activityGraphProviderRef = null;
         if (\is_array($config['viewer']) && ($config['viewer']['activity_graph']['enabled'] ?? false)) {
@@ -523,16 +539,6 @@ class DHAuditorBundle extends AbstractBundle
         // Event listeners (using #[AsEventListener] attributes)
         $services->set(ViewerEventSubscriber::class)
             ->args([new Reference(Auditor::class), '%dh_auditor.viewer_enabled%'])
-            ->autoconfigure()
-        ;
-
-        // with MonologBundle, the requests of the viewer and of the export are logged in the "auditor" channel
-        $services->set(ViewerAccessListener::class)
-            ->args([
-                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
-                new Reference('security.token_storage', ContainerInterface::NULL_ON_INVALID_REFERENCE),
-            ])
-            ->tag('monolog.logger', ['channel' => 'auditor'])
             ->autoconfigure()
         ;
 
@@ -695,6 +701,7 @@ class DHAuditorBundle extends AbstractBundle
         $defaultViewerOptions = [
             'enabled' => false,
             'page_size' => Reader::PAGE_SIZE,
+            'access_log' => false,
             'activity_graph' => $defaultActivityGraphOptions,
         ];
         if (\array_key_exists('viewer', $doctrine)) {
@@ -711,6 +718,10 @@ class DHAuditorBundle extends AbstractBundle
                     || !\is_int($doctrine['viewer']['page_size'])
                 ) {
                     $doctrine['viewer']['page_size'] = Reader::PAGE_SIZE;
+                }
+
+                if (!\is_bool($doctrine['viewer']['access_log'] ?? null)) {
+                    $doctrine['viewer']['access_log'] = false;
                 }
 
                 // Normalize activity_graph options
