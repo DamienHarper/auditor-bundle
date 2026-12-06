@@ -458,12 +458,13 @@ class DHAuditorBundle extends AbstractBundle
             $services->set(ViewerAccessListener::class)
                 ->args([
                     new Reference(Configuration::class),
+                    new Reference(DoctrineProviderConfiguration::class),
                     new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
                     new Reference('security.token_storage', ContainerInterface::NULL_ON_INVALID_REFERENCE),
                 ])
                 ->tag('monolog.logger', ['channel' => 'auditor'])
-                // after ViewerEventSubscriber, which refuses the requests to a disabled viewer
-                ->tag('kernel.event_listener', ['event' => KernelEvents::CONTROLLER, 'method' => 'onController', 'priority' => -8])
+                // between the RouterListener (32), which sets "_controller", and the firewall (8), which may deny the request
+                ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'method' => 'onRequest', 'priority' => 16])
                 ->tag('kernel.event_listener', ['event' => KernelEvents::RESPONSE, 'method' => 'onResponse'])
             ;
         }
@@ -720,8 +721,9 @@ class DHAuditorBundle extends AbstractBundle
                     $doctrine['viewer']['page_size'] = Reader::PAGE_SIZE;
                 }
 
-                if (!\is_bool($doctrine['viewer']['access_log'] ?? null)) {
-                    $doctrine['viewer']['access_log'] = false;
+                $doctrine['viewer']['access_log'] ??= false;
+                if (!\is_bool($doctrine['viewer']['access_log'])) {
+                    throw new \InvalidArgumentException(\sprintf('The "viewer.access_log" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['access_log'])));
                 }
 
                 // Normalize activity_graph options

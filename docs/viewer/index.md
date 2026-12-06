@@ -379,19 +379,25 @@ dh_auditor:
                 access_log: true
 ```
 
+`access_log` must be a boolean (an environment variable is refused).
+
 ```
-Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"status":200,"user":"admin@example.com","ip":"192.168.1.42"}
+Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
 ```
 
 The context holds:
 
 - `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows);
-- `query`: the query string, with the values of the filters replaced with `***`. Only the values of `format`,
-  `anonymize`, `entity`, `what`, `type`, `origin`, `when`, `attached`, `sort` and `page` are kept, when they are plain
-  words: a searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
-- `status`: the status code of the response. A request denied by the `view` roles is logged (`403`); a request to a
-  disabled viewer is not;
-- `user`: the user identifier, null for an anonymous request;
+- `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
+  replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
+  `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited entity. A
+  searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
+- `unknown_params`: the number of the other parameters, whose names are not logged either;
+- `status`: the status code of the response. A request denied by an `access_control` rule or by the `view` roles is
+  logged (`401`, `403`, or the redirection to the login page). For an export, the status is known when the download
+  starts: a `200` does not tell that the stream ended without error. Nothing is logged while auditor is disabled;
+- `user`: the user identifier, null for an anonymous request; `impersonator`: the identifier of the user who
+  impersonates it (`switch_user`), null otherwise;
 - `ip`: the client IP given by the `security_provider`, as in the audit entries: anonymized when
   [`anonymize_ip`](../configuration/index.md#anonymize_ip) is on.
 

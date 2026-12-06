@@ -32,6 +32,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\LazyCommand;
 use Symfony\Component\Console\ConsoleEvents;
@@ -369,12 +370,20 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertFalse($configuration['viewer']['access_log'], '"access_log" is normalized to false.');
     }
 
-    public function testTheViewerAccessLogListensToTheControllerAndTheResponse(): void
+    public function testTheViewerAccessLogListensToTheRequestAndTheResponse(): void
     {
         $this->assertSame(
-            [KernelEvents::CONTROLLER => 'onController', KernelEvents::RESPONSE => 'onResponse'],
+            [KernelEvents::REQUEST => 'onRequest', KernelEvents::RESPONSE => 'onResponse'],
             $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/access_log.yaml']),
         );
+    }
+
+    public function testTheViewerAccessLogMustBeABoolean(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The "viewer.access_log" option of the doctrine provider must be a boolean, string given.');
+
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/access_log_not_boolean.yaml']);
     }
 
     public function testTheViewerAccessLogNeedsTheViewer(): void
@@ -462,7 +471,7 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
 
         $methods = [];
-        foreach ([KernelEvents::CONTROLLER, KernelEvents::RESPONSE] as $event) {
+        foreach ([KernelEvents::REQUEST, KernelEvents::RESPONSE] as $event) {
             foreach ($dispatcher->getListeners($event) as $listener) {
                 if (\is_array($listener) && $listener[0] instanceof ViewerAccessListener) {
                     \assert(\is_string($listener[1]));
