@@ -77,7 +77,8 @@ work from a worktree (`make -C .claude/worktrees/<name> tests`).
 
 `DHAuditorBundle` (`src/DHAuditorBundle.php`) extends `AbstractBundle`: the `dh_auditor` configuration tree is in `configure()` and the service wiring in `loadExtension()` — there is no `DependencyInjection/Configuration.php` nor Extension class.
 
-- Root keys: `enabled`, `timezone`, `user_provider`, `security_provider`, `role_checker`, `extra_data_provider`, `providers`.
+- Root keys: `enabled`, `timezone`, `user_provider`, `security_provider`, `role_checker`, `extra_data_provider`, `mcp`, `providers`.
+- `mcp` (off by default, needs `damienharper/auditor-mcp`): `default_limit`, `max_limit`, `max_diff_entries`, `max_value_length`, `expose_ip`, `expose_username`, `expose_extra_data`, `redacted_fields`, `http` (`required_role`; needs `symfony/psr-http-message-bridge` and `nyholm/psr7`). Wired in `loadMcp()`: `AuditTools` on the Doctrine `Reader`, `PhraserHistoryDescriber`, `audit:mcp`, `McpController`.
 - `providers.doctrine`: `table_prefix`, `table_suffix`, `ignored_columns`, `ignored_columns_resolver` / `root_resolver` / `entity_label_resolver` / `read_scope` (service IDs set by method calls, see `CALLABLE_SERVICE_OPTIONS`), `entities` (with `roles.view`, `retention` and `roots`), `storage_services`, `auditing_services`, `viewer` (off by default; `page_size`, `activity_graph`), `retention` (`schedule`, `default_max_age`), `storage_mapper`, `mask_secret` (passed through to the provider, keys `#[Mask(strategy: MaskStrategy::KeyedHash)]`).
 - The `DoctrineProvider` service is tagged `dh_auditor.provider` and aliased `dh_auditor.provider.doctrine`.
 
@@ -106,6 +107,8 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `HistoryPhraser`, `ValueFormatter` | `src/History/` | A `HistoryItem` told as a `Phrase` of `Fragment`s made of typed parts (`Part/`: text, value, object reference; no HTML), from the `dh_auditor_history` ICU domain or `#[AsChangeDescriber]` services, and its author; raw diff values read through the Doctrine mapping |
 | `ObjectUrlResolverInterface`, `ViewerObjectUrlResolver` | `src/History/` | URL of an object reference (default: its history in the viewer, visible with the `view` role, or to all without role checker); rendered by `History/phrase.html.twig` and `History/object_reference.html.twig` |
 | `ClearActivityCacheCommand` | `src/Command/` | `audit:cache:clear` |
+| `McpServerCommand` | `src/Command/` | `audit:mcp`: MCP server over stdio, reads as the `--user` loaded through `security.user_providers` |
+| `McpController`, `PhraserHistoryDescriber` | `src/Controller/`, `src/Mcp/` | `/audit/mcp` (route `dh_auditor_mcp`, own switch `mcp.http`, independent of the viewer): sessionless Streamable HTTP, 401 + `WWW-Authenticate: Bearer` without `required_role`; phrases of the MCP results through `HistoryPhraser` |
 
 ### Templates and assets
 

@@ -22,6 +22,7 @@ dh_auditor:
     security_provider: 'dh_auditor.security_provider'
     role_checker: 'dh_auditor.role_checker'
     extra_data_provider: ~                  # Service adding extra data to audit entries (opt-in)
+    mcp: false                              # Read-only MCP server (needs damienharper/auditor-mcp), see MCP Server
 
     providers:
         doctrine:
@@ -115,6 +116,22 @@ dh_auditor:
 
 > [!TIP]
 > See [Role Checker Customization](../customization/role-checker.md) for creating custom checkers.
+
+### mcp
+
+Read-only MCP server of the audit log, for AI assistants: the `audit:mcp` command and, with `mcp.http`, an HTTP
+endpoint. Disabled by default; it needs `damienharper/auditor-mcp`. See [MCP Server](../mcp/index.md) for its options.
+
+```yaml
+dh_auditor:
+    mcp:
+        enabled: true
+        expose_ip: false
+        redacted_fields: [email]
+        http:
+            enabled: true
+            required_role: ROLE_AUDITOR
+```
 
 ## 🗄️ Doctrine Provider Options
 

@@ -13,6 +13,13 @@ dh_auditor:
     # Invokable service (callable) that provides security information (IP, firewall name, etc)
     security_provider: 'dh_auditor.security_provider'
 
+    # Read-only MCP server of the audit log (audit:mcp command, HTTP endpoint)
+    mcp:
+        enabled: true
+        redacted_fields:
+            - 'email'
+        http: true
+
     providers:
         doctrine:
             table_prefix: ~
