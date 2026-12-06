@@ -31,7 +31,8 @@ final readonly class SecurityProvider implements SecurityProviderInterface
             $firewallConfig = $this->firewallMap->getFirewallConfig($request);
 
             $clientIp = $request->getClientIp();
-            if ($this->anonymizeIp && null !== $clientIp) {
+            // A client address that is not an IP (e.g. "unix:" behind a socket) is kept as it is: IpUtils::anonymize() cannot parse it.
+            if ($this->anonymizeIp && null !== $clientIp && false !== filter_var($clientIp, FILTER_VALIDATE_IP)) {
                 $clientIp = IpUtils::anonymize($clientIp);
             }
 

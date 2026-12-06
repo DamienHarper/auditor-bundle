@@ -38,6 +38,8 @@ final class SecurityProviderTest extends TestCase
         yield 'IPv4' => ['192.168.1.42', '192.168.1.0'];
 
         yield 'IPv6' => ['2001:db8:85a3:8d3:1319:8a2e:370:7344', '2001:db8:85a3:8d3::'];
+
+        yield 'IPv4-mapped IPv6' => ['::ffff:192.168.1.42', '::ffff:192.168.1.0'];
     }
 
     public function testNoRequestGivesNoIp(): void
@@ -51,6 +53,11 @@ final class SecurityProviderTest extends TestCase
         $request->server->remove('REMOTE_ADDR');
 
         $this->assertSame([null, null], new SecurityProvider(new RequestStack([$request]), $this->firewallMap(), true)());
+    }
+
+    public function testAClientAddressThatIsNotAnIpIsKept(): void
+    {
+        $this->assertSame(['unix:', null], new SecurityProvider($this->requestStack('unix:'), $this->firewallMap(), true)());
     }
 
     private function requestStack(string $ip): RequestStack
