@@ -527,6 +527,7 @@ dh_auditor:
 |-------------|--------|---------|---------------------|
 | `enabled`   | `bool` | `false` | Enable the viewer   |
 | `page_size` | `int`  | `50`    | Actions per page of the lists of actions; revisions per page of the revisions of an object; default entries per page of the `<twig:DhAuditor:History>` component |
+| `access_log` | `bool` | `false` | Log each request of the viewer and of the export (`auditor` channel), see [Access Log](../viewer/index.md#access-log) |
 | `activity_graph` | `array` | | Activity graph of the overview (`enabled`, `days`, `layout`, `cache`), see [Activity Graph](../viewer/index.md#-activity-graph) |
 
 ### retention

@@ -9,3 +9,8 @@ services:
 
   DH\AuditorBundle\Tests\Fixtures\History\AuthorNameResolver:
   DH\AuditorBundle\History\AuthorNameResolverInterface: '@DH\AuditorBundle\Tests\Fixtures\History\AuthorNameResolver'
+
+  # keeps the records of the current request, for the tests of the viewer access log
+  logger:
+    class: DH\AuditorBundle\Tests\App\Logger\MemoryLogger
+    public: true
