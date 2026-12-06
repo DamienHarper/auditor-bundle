@@ -100,6 +100,7 @@ dh_auditor:
                     days: 30                        # 1..30
                     layout: 'bottom'                # 'bottom' or 'inline'
                     cache: { enabled: true, pool: 'cache.app', ttl: 300 }
+                access_log: false                   # log each viewer / export request (Monolog channel "auditor", info)
             retention:                              # scheduled pruning, disabled unless schedule is set
                 schedule: ~                         # cron expression, e.g. '0 3 * * *'
                 default_max_age: ~                  # ISO 8601 duration for entities without a policy
@@ -183,6 +184,11 @@ Secure it in two layers:
    `view` roles are set, denies it when roles are set and no user is authenticated, and otherwise requires any one
    of the roles. The same check filters the viewer, `/audit/export`, `dh_auditor_last_change()` and the History
    component.
+
+Who read or exported the audit: `viewer.access_log: true` logs one line per viewer / export request (`auditor` channel,
+`info`): route and its parameters, the query parameters the viewer reads (filter values replaced with `***`), status
+code (denials by `access_control` or `view` roles included), user identifier and impersonator, client IP from the
+`security_provider` (anonymized with `anonymize_ip`). It is a Monolog log, not an audit of reads.
 
 Link to the viewer from your pages instead of building route parameters: Twig `dh_auditor_entity_url(post)`,
 `dh_auditor_transaction_url(entry.transactionId)`, `dh_auditor_user_url(entry.userId)` (they return `null` when the

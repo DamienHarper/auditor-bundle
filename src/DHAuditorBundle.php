@@ -41,6 +41,7 @@ use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversComp
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDoctrineListenersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProvidersCompilerPass;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
+use DH\AuditorBundle\Event\ViewerAccessListener;
 use DH\AuditorBundle\Event\ViewerEventSubscriber;
 use DH\AuditorBundle\ExtraData\ExtraDataProvider;
 use DH\AuditorBundle\History\AuthorNameResolverInterface;
@@ -80,6 +81,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
@@ -451,6 +453,22 @@ class DHAuditorBundle extends AbstractBundle
         $isViewerEnabled = \is_array($config['viewer']) && ($config['viewer']['enabled'] ?? false);
         $builder->setParameter('dh_auditor.viewer_enabled', $isViewerEnabled);
 
+        // Access log of the viewer and of the export (opt-in), in the "auditor" channel with MonologBundle
+        if ($isViewerEnabled && true === ($config['viewer']['access_log'] ?? false)) {
+            $services->set(ViewerAccessListener::class)
+                ->args([
+                    new Reference(Configuration::class),
+                    new Reference(DoctrineProviderConfiguration::class),
+                    new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    new Reference('security.token_storage', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                ])
+                ->tag('monolog.logger', ['channel' => 'auditor'])
+                // between the RouterListener (32), which sets "_controller", and the firewall (8), which may deny the request
+                ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'method' => 'onRequest', 'priority' => 16])
+                ->tag('kernel.event_listener', ['event' => KernelEvents::RESPONSE, 'method' => 'onResponse'])
+            ;
+        }
+
         // Activity Graph Provider
         $activityGraphProviderRef = null;
         if (\is_array($config['viewer']) && ($config['viewer']['activity_graph']['enabled'] ?? false)) {
@@ -684,6 +702,7 @@ class DHAuditorBundle extends AbstractBundle
         $defaultViewerOptions = [
             'enabled' => false,
             'page_size' => Reader::PAGE_SIZE,
+            'access_log' => false,
             'activity_graph' => $defaultActivityGraphOptions,
         ];
         if (\array_key_exists('viewer', $doctrine)) {
@@ -700,6 +719,11 @@ class DHAuditorBundle extends AbstractBundle
                     || !\is_int($doctrine['viewer']['page_size'])
                 ) {
                     $doctrine['viewer']['page_size'] = Reader::PAGE_SIZE;
+                }
+
+                $doctrine['viewer']['access_log'] ??= false;
+                if (!\is_bool($doctrine['viewer']['access_log'])) {
+                    throw new \InvalidArgumentException(\sprintf('The "viewer.access_log" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['access_log'])));
                 }
 
                 // Normalize activity_graph options

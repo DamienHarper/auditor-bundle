@@ -365,6 +365,60 @@ The rule must match the path the viewer is imported at: with `prefix: /admin`, w
 > Otherwise it is displayed as plain text. Templates can apply the same rule with the
 > `dh_auditor_is_viewable(entity)` Twig function (an entity object or class name).
 
+### Access Log
+
+The access log tells who read or exported the audit: one line per request of the viewer and of the export, at the
+`info` level, in the `auditor` channel with MonologBundle. It is off by default:
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                access_log: true
+```
+
+`access_log` must be a boolean (an environment variable is refused).
+
+```
+Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
+```
+
+The context holds:
+
+- `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows);
+- `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
+  replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
+  `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited entity. A
+  searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
+- `unknown_params`: the number of the other parameters, whose names are not logged either;
+- `status`: the status code of the response. A request denied by an `access_control` rule or by the `view` roles is
+  logged (`401`, `403`, or the redirection to the login page). For an export, the status is known when the download
+  starts: a `200` does not tell that the stream ended without error. Nothing is logged while auditor is disabled;
+- `user`: the user identifier, null for an anonymous request; `impersonator`: the identifier of the user who
+  impersonates it (`switch_user`), null otherwise;
+- `ip`: the client IP given by the `security_provider`, as in the audit entries: anonymized when
+  [`anonymize_ip`](../configuration/index.md#anonymize_ip) is on.
+
+To keep these lines apart, route the channel to a handler of its own:
+
+```yaml
+# config/packages/monolog.yaml
+monolog:
+    channels: [auditor]
+    handlers:
+        audit_access:
+            type: stream
+            path: '%kernel.logs_dir%/audit_access.log'
+            level: info
+            channels: [auditor]
+```
+
+> [!NOTE]
+> The access log is an application log, written by Monolog: nothing goes to the audit tables, and reads of the audited
+> entities themselves (outside the viewer, or through the `<twig:DhAuditor:History>` component) are not logged.
+
 ## 🔗 URL Format
 
 Entity namespaces use dashes instead of backslashes:

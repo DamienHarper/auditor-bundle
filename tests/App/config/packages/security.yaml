@@ -26,3 +26,5 @@ security:
     access_control:
         # - { path: ^/admin, roles: ROLE_ADMIN }
         # - { path: ^/profile, roles: ROLE_USER }
+        # denies the requests from this IP, for the tests of the viewer access log
+        - { path: ^/audit, ips: [10.9.9.9], roles: ROLE_NOBODY_HAS }
