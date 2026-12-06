@@ -24,6 +24,9 @@ This guide covers the installation of auditor-bundle in a Symfony application.
 
 Tested with PHP 8.4, 8.5 and 8.6, and Symfony 8.1 and 8.2.
 
+Optional: `symfony/ux-twig-component` >= 3.8, for the `<twig:DhAuditor:History>` component (see
+[Histories](../customization/histories.md#-in-the-pages-of-your-application)).
+
 ### Previous Versions
 
 | Version | PHP    | Symfony                   | auditor |
