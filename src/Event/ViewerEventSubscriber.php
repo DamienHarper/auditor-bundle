@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Event;
 
 use DH\Auditor\Auditor;
+use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\ViewerController;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
@@ -29,7 +30,8 @@ final readonly class ViewerEventSubscriber
             $controller = $controller[0];
         }
 
-        if (!$controller instanceof ViewerController) {
+        // the export is a page of the viewer: it follows the same switches
+        if (!$controller instanceof ViewerController && !$controller instanceof ExportController) {
             return;
         }
 

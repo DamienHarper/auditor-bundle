@@ -90,7 +90,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `ViewerController` | `src/Controller/ViewerController.php` | `/audit` overview, object history (entity stream with id), entity stream, action (transaction route), user actions, revisions, compare |
 | `ExportController` | `src/Controller/ExportController.php` | `/audit/export`, streamed ndjson / json / csv |
 | `RoutingLoader` | `src/Routing/RoutingLoader.php` | Loader of type `auditor`; routes only exist when the viewer is enabled, export first |
-| `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer when auditor or the viewer is disabled |
+| `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer and the export when auditor or the viewer is disabled |
 | `ViewerAccessListener` | `src/Event/ViewerAccessListener.php` | Opt-in access log (`viewer.access_log`): request marked at `kernel.request` before the firewall (so `access_control` denials are logged), one line at `kernel.response` with the status (`auditor` channel, `info`); only known query parameters, closed-set values only; impersonator; IP from the security provider. The test app enables it and logs to `Tests\App\Logger\MemoryLogger` (service `logger`); its `access_control` denies `/audit` to `10.9.9.9` |
 | `ConsoleEventSubscriber` | `src/Event/ConsoleEventSubscriber.php` | Console user provider during commands |
 | `UserProvider`, `ConsoleUserProvider` | `src/User/` | Blame user with its class; the impersonator (switch user) apart |
