@@ -362,6 +362,11 @@ final class DHAuditorBundleTest extends KernelTestCase
     public function testTheViewerAccessLogIsOffByDefault(): void
     {
         $this->assertSame([], $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer.yaml']));
+
+        $configuration = self::getContainer()->getParameter('dh_auditor.provider.doctrine.configuration');
+        $this->assertIsArray($configuration);
+        $this->assertIsArray($configuration['viewer']);
+        $this->assertFalse($configuration['viewer']['access_log'], '"access_log" is normalized to false.');
     }
 
     public function testTheViewerAccessLogListensToTheControllerAndTheResponse(): void

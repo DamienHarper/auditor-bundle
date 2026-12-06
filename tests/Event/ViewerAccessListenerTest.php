@@ -110,6 +110,24 @@ final class ViewerAccessListenerTest extends TestCase
         $this->assertSame('192.168.1.0', $this->records[0][2]['ip']);
     }
 
+    public function testTheIpIsNullWithoutSecurityProvider(): void
+    {
+        $listener = new ViewerAccessListener(new Configuration(['enabled' => true, 'timezone' => 'UTC']), $this->logger());
+
+        $this->handle($listener, [$this->controller(ViewerController::class), 'listAuditsAction'], Request::create('/audit', server: ['REMOTE_ADDR' => '192.168.1.42']));
+
+        $this->assertNull($this->records[0][2]['ip']);
+    }
+
+    public function testTheIpIsNullWhenTheSecurityProviderGivesNone(): void
+    {
+        $configuration = new Configuration(['enabled' => true, 'timezone' => 'UTC'])->setSecurityProvider(static fn (): string => '192.168.1.42');
+
+        $this->handle(new ViewerAccessListener($configuration, $this->logger()), [$this->controller(ViewerController::class), 'listAuditsAction'], Request::create('/audit'));
+
+        $this->assertNull($this->records[0][2]['ip']);
+    }
+
     public function testOtherControllersAreNotLogged(): void
     {
         $this->handle(new ViewerAccessListener($this->configuration(null), $this->logger()), static fn (): null => null, Request::create('/'));
