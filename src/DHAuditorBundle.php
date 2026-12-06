@@ -53,6 +53,7 @@ use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
 use DH\AuditorBundle\Retention\RetentionSchedule;
 use DH\AuditorBundle\Routing\RoutingLoader;
+use DH\AuditorBundle\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorBundle\Security\RoleChecker;
 use DH\AuditorBundle\Security\SecurityProvider;
 use DH\AuditorBundle\Twig\Component\History;
@@ -180,13 +181,21 @@ class DHAuditorBundle extends AbstractBundle
         $auditorConfig = $config;
         unset($auditorConfig['providers'], $auditorConfig['anonymize_ip']);
         $builder->setParameter('dh_auditor.configuration', $auditorConfig);
-        $builder->setParameter('dh_auditor.anonymize_ip', $config['anonymize_ip']);
+
+        // Security provider, built-in or custom, wrapped to anonymize the client IP it returns when "anonymize_ip" is on
+        $securityProvider = new Reference($config['security_provider']);
+        if ($config['anonymize_ip']) {
+            $services->set('dh_auditor.security_provider.ip_anonymizing', IpAnonymizingSecurityProvider::class)
+                ->args([$securityProvider])
+            ;
+            $securityProvider = new Reference('dh_auditor.security_provider.ip_anonymizing');
+        }
 
         // Auditor Configuration service
         $configDefinition = $services->set(Configuration::class)
             ->args(['%dh_auditor.configuration%'])
             ->call('setUserProvider', [new Reference($config['user_provider'])])
-            ->call('setSecurityProvider', [new Reference($config['security_provider'])])
+            ->call('setSecurityProvider', [$securityProvider])
             ->call('setRoleChecker', [new Reference($config['role_checker'])])
         ;
 
@@ -498,7 +507,7 @@ class DHAuditorBundle extends AbstractBundle
         $services->set(ConsoleUserProvider::class);
 
         // SecurityProvider (autowired)
-        $services->set(SecurityProvider::class)->autowire()->arg('$anonymizeIp', '%dh_auditor.anonymize_ip%');
+        $services->set(SecurityProvider::class)->autowire();
         $services->alias('dh_auditor.security_provider', SecurityProvider::class);
 
         // RoleChecker (autowired)

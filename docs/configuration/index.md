@@ -20,7 +20,7 @@ dh_auditor:
     timezone: 'UTC'                         # Timezone for audit timestamps
     user_provider: 'dh_auditor.user_provider'
     security_provider: 'dh_auditor.security_provider'
-    anonymize_ip: false                     # Store 192.168.1.0 for 192.168.1.42 (default security provider)
+    anonymize_ip: false                     # Store 192.168.1.0 for 192.168.1.42
     role_checker: 'dh_auditor.role_checker'
     extra_data_provider: ~                  # Service adding extra data to audit entries (opt-in)
 
@@ -109,11 +109,11 @@ dh_auditor:
 |--------|---------|-----------------------------------------------------------|
 | `bool` | `false` | Anonymize the client IP recorded by the security provider |
 
-The default security provider then records the client IP through `IpUtils::anonymize()`: the last byte of an IPv4
-address and the last 8 bytes of an IPv6 address are set to zero (`192.168.1.42` is stored as `192.168.1.0`); an
+The client IP returned by the security provider, built-in or custom, is then recorded through `IpUtils::anonymize()`:
+the last byte of an IPv4 address and the last 8 bytes of an IPv6 address are set to zero (`192.168.1.42` is stored as `192.168.1.0`); an
 IPv4-mapped IPv6 address is treated as IPv4 (`::ffff:192.168.1.42` is stored as `::ffff:192.168.1.0`). A client address
 that is not an IP (`unix:` behind a socket) is recorded as it is. The IP addresses recorded before are left as they
-are. A custom `security_provider` ignores this option.
+are.
 
 ```yaml
 dh_auditor:

@@ -20,7 +20,6 @@ use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\DHAuditorBundle;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
-use DH\AuditorBundle\Security\SecurityProvider;
 use DH\AuditorBundle\Tests\Fixtures\Provider\StubProviderA;
 use DH\AuditorBundle\Tests\Fixtures\User\CustomUserProvider;
 use DH\AuditorBundle\User\ConsoleUserProvider;
@@ -350,6 +349,14 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertSame('192.168.1.0', $this->clientIpOfTheSecurityProvider([__DIR__.'/Fixtures/Resources/config/anonymize_ip.yaml']));
     }
 
+    public function testAnonymizeIpAppliesToACustomSecurityProvider(): void
+    {
+        $this->assertSame('192.168.1.0', $this->clientIpOfTheSecurityProvider([
+            __DIR__.'/Fixtures/Resources/config/custom_security_provider.yaml',
+            __DIR__.'/Fixtures/Resources/config/anonymize_ip.yaml',
+        ]));
+    }
+
     #[\Override]
     protected static function getKernelClass(): string
     {
@@ -370,7 +377,8 @@ final class DHAuditorBundleTest extends KernelTestCase
     }
 
     /**
-     * Client IP that the security provider of a kernel booted with $configs gives for a request from 192.168.1.42.
+     * Client IP that the security provider set on the auditor configuration of a kernel booted with $configs gives for
+     * a request from 192.168.1.42.
      *
      * @param list<string> $configs
      */
@@ -393,9 +401,13 @@ final class DHAuditorBundleTest extends KernelTestCase
         Assert::assertInstanceOf(RequestStack::class, $requestStack);
         $requestStack->push(Request::create('/', server: ['REMOTE_ADDR' => '192.168.1.42']));
 
-        $securityProvider = self::getContainer()->get(SecurityProvider::class);
-        Assert::assertInstanceOf(SecurityProvider::class, $securityProvider);
+        $configuration = self::getContainer()->get(AuditorConfiguration::class);
+        Assert::assertInstanceOf(AuditorConfiguration::class, $configuration);
+        $securityProvider = $configuration->getSecurityProvider();
+        Assert::assertIsCallable($securityProvider);
+        $security = $securityProvider();
+        Assert::assertIsArray($security);
 
-        return $securityProvider()[0];
+        return $security[0];
     }
 }
