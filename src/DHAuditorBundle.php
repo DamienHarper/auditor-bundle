@@ -53,6 +53,7 @@ use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
 use DH\AuditorBundle\Retention\RetentionSchedule;
 use DH\AuditorBundle\Routing\RoutingLoader;
+use DH\AuditorBundle\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorBundle\Security\RoleChecker;
 use DH\AuditorBundle\Security\SecurityProvider;
 use DH\AuditorBundle\Twig\Component\History;
@@ -146,6 +147,9 @@ class DHAuditorBundle extends AbstractBundle
             ->scalarNode('security_provider')
             ->defaultValue('dh_auditor.security_provider')
             ->end()
+            ->booleanNode('anonymize_ip')
+            ->defaultFalse()
+            ->end()
             ->scalarNode('role_checker')
             ->defaultValue('dh_auditor.role_checker')
             ->end()
@@ -167,7 +171,7 @@ class DHAuditorBundle extends AbstractBundle
     }
 
     /**
-     * @param array{enabled: bool, timezone: string, user_provider: string, security_provider: string, role_checker: string, extra_data_provider: ?string, providers: array<string, array<string, mixed>>} $config
+     * @param array{enabled: bool, timezone: string, user_provider: string, security_provider: string, anonymize_ip: bool, role_checker: string, extra_data_provider: ?string, providers: array<string, array<string, mixed>>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -175,14 +179,23 @@ class DHAuditorBundle extends AbstractBundle
 
         // Auditor core configuration
         $auditorConfig = $config;
-        unset($auditorConfig['providers']);
+        unset($auditorConfig['providers'], $auditorConfig['anonymize_ip']);
         $builder->setParameter('dh_auditor.configuration', $auditorConfig);
+
+        // Security provider, built-in or custom, wrapped to anonymize the client IP it returns when "anonymize_ip" is on
+        $securityProvider = new Reference($config['security_provider']);
+        if ($config['anonymize_ip']) {
+            $services->set('dh_auditor.security_provider.ip_anonymizing', IpAnonymizingSecurityProvider::class)
+                ->args([$securityProvider])
+            ;
+            $securityProvider = new Reference('dh_auditor.security_provider.ip_anonymizing');
+        }
 
         // Auditor Configuration service
         $configDefinition = $services->set(Configuration::class)
             ->args(['%dh_auditor.configuration%'])
             ->call('setUserProvider', [new Reference($config['user_provider'])])
-            ->call('setSecurityProvider', [new Reference($config['security_provider'])])
+            ->call('setSecurityProvider', [$securityProvider])
             ->call('setRoleChecker', [new Reference($config['role_checker'])])
         ;
 

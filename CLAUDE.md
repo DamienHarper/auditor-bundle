@@ -77,7 +77,7 @@ work from a worktree (`make -C .claude/worktrees/<name> tests`).
 
 `DHAuditorBundle` (`src/DHAuditorBundle.php`) extends `AbstractBundle`: the `dh_auditor` configuration tree is in `configure()` and the service wiring in `loadExtension()` — there is no `DependencyInjection/Configuration.php` nor Extension class.
 
-- Root keys: `enabled`, `timezone`, `user_provider`, `security_provider`, `role_checker`, `extra_data_provider`, `providers`.
+- Root keys: `enabled`, `timezone`, `user_provider`, `security_provider`, `anonymize_ip` (wraps the configured security provider, built-in or custom, in `IpAnonymizingSecurityProvider`), `role_checker`, `extra_data_provider`, `providers`.
 - `providers.doctrine`: `table_prefix`, `table_suffix`, `ignored_columns`, `ignored_columns_resolver` / `root_resolver` / `entity_label_resolver` / `read_scope` (service IDs set by method calls, see `CALLABLE_SERVICE_OPTIONS`), `entities` (with `roles.view`, `retention` and `roots`), `storage_services`, `auditing_services`, `viewer` (off by default; `page_size`, `activity_graph`), `retention` (`schedule`, `default_max_age`), `storage_mapper`, `mask_secret` (passed through to the provider, keys `#[Mask(strategy: MaskStrategy::KeyedHash)]`).
 - The `DoctrineProvider` service is tagged `dh_auditor.provider` and aliased `dh_auditor.provider.doctrine`.
 
@@ -93,7 +93,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer when auditor or the viewer is disabled |
 | `ConsoleEventSubscriber` | `src/Event/ConsoleEventSubscriber.php` | Console user provider during commands |
 | `UserProvider`, `ConsoleUserProvider` | `src/User/` | Blame user with its class; the impersonator (switch user) apart |
-| `SecurityProvider`, `RoleChecker` | `src/Security/` | Client IP and firewall; per-entity `roles.view` checks |
+| `SecurityProvider`, `IpAnonymizingSecurityProvider`, `RoleChecker` | `src/Security/` | Client IP and firewall (anonymized with `anonymize_ip`); per-entity `roles.view` checks |
 | `ExtraDataProvider` | `src/ExtraData/ExtraDataProvider.php` | Opt-in `extra_data` (route name only) |
 | `PruneAuditLogsHandler`, `RetentionSchedule` | `src/Retention/` | Scheduled pruning through Messenger and Scheduler |
 | `ActivityGraphProvider`, `RevisionComparator` | `src/Viewer/` | Activity graph and counts (cached), revision compare |
