@@ -53,6 +53,9 @@ The default `SecurityProvider`:
 - ✅ Gets client IP from the current `Request`
 - ✅ Gets firewall name from `FirewallMap`
 
+With [`anonymize_ip: true`](../configuration/index.md#anonymize_ip), the client IP returned by the security
+provider, this one or a custom one, is anonymized (`192.168.1.42` is stored as `192.168.1.0`).
+
 ### RoleChecker
 
 The default `RoleChecker`:
