@@ -1,3 +1,7 @@
+---
+description: "Assert in the tests of a Symfony application what auditor-bundle recorded: AuditAssertionsTrait for KernelTestCase and WebTestCase, single table inheritance, JSON deep diffs, DAMA DoctrineTestBundle."
+---
+
 # Testing
 
 > **Assert in your tests what the audit recorded**
