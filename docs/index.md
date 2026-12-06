@@ -30,6 +30,7 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 🌍 **Internationalization** - Translations for 9 languages
 - ⚙️ **YAML configuration** - Simple configuration via `dh_auditor.yaml`
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via event listeners
+- 🧪 **Test assertions** - Assert in your application tests what the audit recorded (`AuditAssertionsTrait`)
 
 ## 🏗️ Architecture Overview
 

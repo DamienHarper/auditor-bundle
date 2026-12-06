@@ -1,6 +1,6 @@
 ---
 name: auditor-bundle
-description: Use when adding audit logs or an entity change history to a Symfony application with damienharper/auditor-bundle 8.x (formerly DoctrineAuditBundle), on top of auditor 5.x and auditor-doctrine-provider 2.x. Covers install, the dh_auditor YAML configuration, entity attributes, the audit viewer and its security (roles), custom user, security and role providers, extra data, blame contexts, console commands and audit table schema migrations.
+description: Use when adding audit logs or an entity change history to a Symfony application with damienharper/auditor-bundle 8.x (formerly DoctrineAuditBundle), on top of auditor 5.x and auditor-doctrine-provider 2.x. Covers install, the dh_auditor YAML configuration, entity attributes, the audit viewer and its security (roles), custom user, security and role providers, extra data, blame contexts, console commands, audit table schema migrations and asserting audit entries in application tests.
 ---
 
 # auditor-bundle (Symfony audit logs, 8.x)
@@ -319,7 +319,37 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 | `audit:roots:rebuild` | Rebuild the audit root index after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`); run `audit:schema:update --force` first (it creates the `audit_root` table) |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
 
-## 8. Upgrading
+## 8. Assert the audit in application tests
+
+`DH\AuditorBundle\Test\AuditAssertionsTrait`, in a `KernelTestCase` or `WebTestCase` (it reads the reader from
+`static::getContainer()`), reads the audit tables without role checks nor `read_scope`, so no logged-in user is needed:
+
+```php
+use DH\AuditorBundle\Test\AuditAssertionsTrait;
+
+final class RenameUserTest extends KernelTestCase
+{
+    use AuditAssertionsTrait;
+
+    public function testRename(): void
+    {
+        // ... rename user 42 from "John" to "Jane" and flush
+
+        $this->assertAuditCount(1, User::class, 42, 'update');
+        $this->assertAuditFieldChanged(User::class, 42, 'name', 'John', 'Jane');
+        $entries = self::getAuditEntries(User::class, 42); // list<Entry>, most recent first
+    }
+}
+```
+
+- Assert after the flush: entries are written when the transaction commits. With DAMA DoctrineTestBundle (test
+  wrapped in a never-committed transaction) the entries are still seen.
+- Values are compared as stored in the diff: a `#[DiffLabel]` value is `['label' => …, 'value' => …]` (keys in any
+  order), a `#[Mask]` value is masked, a date is a string. A JSON field recorded as a deep diff has no old/new: read it
+  with `getAuditEntries()`.
+- With single table inheritance, only the entries of the given class are read.
+
+## 9. Upgrading
 
 - **From 7.x to 8.x**: follow https://damienharper.github.io/auditor-docs/auditor-bundle/upgrade/v8 in order. Back up
   the audit tables, stop writes, `composer require damienharper/auditor-bundle:^8.0`, then
