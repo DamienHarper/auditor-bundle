@@ -118,7 +118,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 
 ### Test structure
 - `tests/` mirrors `src/`; the test application is in `tests/App/` (MicroKernel, `KERNEL_CLASS=DH\AuditorBundle\Tests\App\Kernel`), config fixtures in `tests/Fixtures/Resources/config/`.
-- `tests/bootstrap.php` clears the test app cache (`cache:clear --no-warmup`) before every run.
+- `tests/bootstrap.php` clears the test app cache (`cache:clear --no-warmup`) of the `test` and `assertions` environments (`BOOTSTRAP_CLEAR_CACHE_ENV` in `phpunit.xml`) before every run.
 - Unit tests extend `TestCase`, container tests `KernelTestCase`, HTTP tests `WebTestCase` (`self::createClient()`, `$client->loginUser(new InMemoryUser(…))`), compiler-pass tests `AbstractCompilerPassTestCase`; bundle configuration tests boot a Nyholm `TestKernel`.
 - Every test class: `/** @internal */`, `#[Small]`, `final`, assertions through `$this->assert…()`. `createStub()` by default; `createMock()` only in a test that sets an `expects()`.
 
