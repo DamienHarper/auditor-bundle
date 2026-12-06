@@ -354,10 +354,10 @@ The templates of the bundle, and the partials of `History/` you may override, re
 
 The `<twig:DhAuditor:History>` component shows the history of an object in your own pages, next to its form for
 instance: the actions on the object and on the entities attached to it, told as phrases, most recent first. It needs
-`symfony/ux-twig-component`; the bundle only registers it when the package is installed.
+`symfony/ux-twig-component` 3.8 or later; the bundle only registers it when the package is installed.
 
 ```bash
-composer require symfony/ux-twig-component
+composer require symfony/ux-twig-component:^3.8
 ```
 
 ```twig
