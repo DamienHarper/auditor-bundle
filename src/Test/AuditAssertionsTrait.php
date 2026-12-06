@@ -8,10 +8,12 @@ use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use PHPUnit\Framework\Assert;
 
 /**
- * Assertions on the audit entries written by the code under test, for a KernelTestCase or a WebTestCase:
+ * Assertions on the audit entries written by the code under test, for a KernelTestCase or a WebTestCase (the trait
+ * reads the reader from static::getContainer()):
  *
  *     final class UserTest extends KernelTestCase
  *     {
@@ -26,7 +28,8 @@ use PHPUnit\Framework\Assert;
  *         }
  *     }
  *
- * The entries are read from the audit tables without the role checks nor the "read_scope" of the reader.
+ * The entries are read from the audit tables without the role checks nor the "read_scope" of the reader. With single
+ * table inheritance, only the entries of the given class are read.
  */
 trait AuditAssertionsTrait
 {
@@ -59,6 +62,12 @@ trait AuditAssertionsTrait
             $query->addFilter(new SimpleFilter(Query::TYPE, $type));
         }
 
+        // the entries of the classes of a single table hierarchy share one audit table
+        $metadata = $provider->getAuditingServiceForEntity($entity)->getEntityManager()->getClassMetadata($entity);
+        if (ClassMetadata::INHERITANCE_TYPE_SINGLE_TABLE === $metadata->inheritanceType) {
+            $query->addFilter(new SimpleFilter(Query::DISCRIMINATOR, $entity));
+        }
+
         return array_values($query->execute());
     }
 
@@ -72,7 +81,9 @@ trait AuditAssertionsTrait
 
     /**
      * Asserts that the most recent audit entry of the object that changed $field recorded it from $old to $new, as
-     * stored in the diff (a #[DiffLabel] value is an array with "value" and "label", a #[Mask] value is masked).
+     * stored in the diff (a #[DiffLabel] value is an array with "value" and "label", a #[Mask] value is masked). A
+     * JSON field whose change was recorded as a deep diff has no old and new values: read its entry with
+     * getAuditEntries().
      *
      * @param class-string $entity
      */
@@ -80,11 +91,18 @@ trait AuditAssertionsTrait
     {
         foreach (self::getAuditEntries($entity, $id) as $entry) {
             $diffs = $entry->getDiffs();
-            if (\array_key_exists($field, $diffs) && !$entry->isDeepDiff($field)) {
-                Assert::assertSame(['old' => $old, 'new' => $new], ['old' => $diffs[$field]['old'] ?? null, 'new' => $diffs[$field]['new'] ?? null], '' !== $message ? $message : \sprintf('Last change of "%s" of "%s" #%s.', $field, $entity, $id));
-
-                return;
+            if (!\array_key_exists($field, $diffs)) {
+                continue;
             }
+
+            if ($entry->isDeepDiff($field)) {
+                Assert::fail('' !== $message ? $message : \sprintf('The last change of "%s" of "%s" #%s is a JSON deep diff, without old and new values: read it with getAuditEntries().', $field, $entity, $id));
+            }
+
+            $change = \is_array($diffs[$field]) ? $diffs[$field] : [];
+            Assert::assertSame(['old' => $old, 'new' => $new], ['old' => $change['old'] ?? null, 'new' => $change['new'] ?? null], '' !== $message ? $message : \sprintf('Last change of "%s" of "%s" #%s.', $field, $entity, $id));
+
+            return;
         }
 
         Assert::fail('' !== $message ? $message : \sprintf('No audit entry of "%s" #%s changed "%s".', $entity, $id, $field));
