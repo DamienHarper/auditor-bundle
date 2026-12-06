@@ -392,8 +392,8 @@ The context holds:
 - `status`: the status code of the response. A request denied by the `view` roles is logged (`403`); a request to a
   disabled viewer is not;
 - `user`: the user identifier, null for an anonymous request;
-- `ip`: the client IP given by the `security_provider`, as in the audit entries: anonymized with `anonymize_ip` and the
-  default security provider.
+- `ip`: the client IP given by the `security_provider`, as in the audit entries: anonymized when
+  [`anonymize_ip`](../configuration/index.md#anonymize_ip) is on.
 
 To keep these lines apart, route the channel to a handler of its own:
 
