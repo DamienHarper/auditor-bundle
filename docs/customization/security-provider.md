@@ -50,6 +50,10 @@ public function __invoke(): array
 }
 ```
 
+With [`anonymize_ip: true`](../configuration/index.md#anonymize_ip), it records the client IP through
+`IpUtils::anonymize()` (`192.168.1.42` is stored as `192.168.1.0`). A custom provider ignores this option: anonymize
+the IP in its `__invoke()` if needed.
+
 ## 🔧 Creating a Custom Provider
 
 ### Basic Example
