@@ -10,6 +10,8 @@ parameters:
 
     paths:
         - src
+        # the tests of AuditAssertionsTrait, which src/ does not use
+        - tests/Test
 
     ignoreErrors:
         - identifier: missingType.iterableValue

@@ -99,6 +99,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `ActivityGraphProvider`, `RevisionComparator` | `src/Viewer/` | Activity graph and counts (cached), revision compare |
 | `ObjectHistory`, `Overview`, `HistoryFilters`, `ActionNavigator`, `ObjectExistence`, `WordDiff` | `src/Viewer/` | Data of the viewer pages: object history by cursor and its filters, recent activity and action counts, previous / next action, "(deleted)" marker, word diff |
 | `HistoryRows` | `src/Viewer/` | Rows of a list of actions (phrase, context, "(deleted)" priming), shared by the viewer and the component |
+| `AuditAssertionsTrait` | `src/Test/` | Assertions on the audit entries for the tests of the applications (`getAuditEntries()`, `assertAuditCount()`, `assertAuditFieldChanged()`), read without role checks nor `read_scope`, of the given class only with single table inheritance; `KernelTestCase` |
 | Twig extensions | `src/Twig/` | `time_ago`, `dh_auditor_is_viewable()`, `dh_auditor_is_diff_leaf()`, `dh_auditor_last_change(s)()`, `dh_auditor_field_label()`, `\|dh_auditor_phrase`, `\|dh_auditor_phrase_text`, `\|dh_auditor_shorten`, `\|dh_auditor_author`, `dh_auditor_object_url()`, `dh_auditor_context()`, `dh_auditor_entity_name()`, `dh_auditor_is_deleted()`, `dh_auditor_history_item()`, `dh_auditor_word_diff()`, `dh_auditor_entity_url()`, `dh_auditor_transaction_url()` (`root:` option), `dh_auditor_user_url()` (null when the viewer is unavailable), `dh_auditor_user_class()` |
 | `History` (`<twig:DhAuditor:History>`) | `src/Twig/Component/` | History of an object in the pages of the host app, on `RootQuery`, one page per "older" link (cursor in the query string of the main request); registered only when `symfony/ux-twig-component` is installed |
 | `HistoryElementInterface`, `SortKey` | `src/History/` | Elements of the host app mixed with the actions of the component, by a sort key comparable with `Entry::getSortKey()` |
@@ -117,7 +118,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 
 ### Test structure
 - `tests/` mirrors `src/`; the test application is in `tests/App/` (MicroKernel, `KERNEL_CLASS=DH\AuditorBundle\Tests\App\Kernel`), config fixtures in `tests/Fixtures/Resources/config/`.
-- `tests/bootstrap.php` clears the test app cache (`cache:clear --no-warmup`) before every run.
+- `tests/bootstrap.php` clears the test app cache (`cache:clear --no-warmup`) of the `test` and `assertions` environments (`BOOTSTRAP_CLEAR_CACHE_ENV` in `phpunit.xml`) before every run.
 - Unit tests extend `TestCase`, container tests `KernelTestCase`, HTTP tests `WebTestCase` (`self::createClient()`, `$client->loginUser(new InMemoryUser(…))`), compiler-pass tests `AbstractCompilerPassTestCase`; bundle configuration tests boot a Nyholm `TestKernel`.
 - Every test class: `/** @internal */`, `#[Small]`, `final`, assertions through `$this->assert…()`. `createStub()` by default; `createMock()` only in a test that sets an `expects()`.
 
@@ -125,6 +126,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 - `DH\Auditor\Tests\` is autoloaded from `vendor/damienharper/auditor-doctrine-provider/tests`: the audited entities are the provider's Blog fixtures (Author, Post, Comment, Tag) and tests reuse its schema traits (`BlogSchemaSetupTrait`, `DefaultSchemaSetupTrait`).
 - A test that overrides `setUp()` while using a schema trait must replay the trait steps itself (provider from the container, then `configureEntities()`, `setupEntitySchemas()`, `setupAuditSchemas()`): `parent::setUp()` does not run the trait's `setUp()`.
 - Tests always run on SQLite files under `tests/App/var/` (`tests/App/config/packages/doctrine.yaml`): platform-specific behaviour is tested in the provider.
+- The `assertions` environment of the test app (`bundles.php`, `when@assertions` in `doctrine.yaml`), booted with `self::bootKernel(['environment' => 'assertions'])` by `tests/Test/`, registers `DAMADoctrineTestBundle` (static connections off unless a test turns them on with `StaticDriver`) and maps the provider's `Inheritance/SingleTable` fixtures and `tests/Fixtures/Assertions/`.
 
 ### `Entry` model
 `$entry->type` is a plain string, `$entry->extraData` is already decoded, `$entry->blame` is the decoded blame array with the `username`, `userFqdn`, `userFirewall`, `ip`, `impersonator` and `via` shortcuts (schema v2). See the core `CLAUDE.md` for details.
@@ -132,6 +134,6 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 ## Tooling details
 
 - **php-cs-fixer**, **phpstan**, and **rector** each have their own isolated Composer project under `tools/`. Never run them directly via `vendor/bin/` — use the `composer` scripts or the `tools/` paths (`php tools/phpstan/vendor/bin/phpstan …`).
-- PHPStan runs at level max on `src/` only (tests are not analysed); current suppressions are tracked in `phpstan.neon`.
+- PHPStan runs at level max on `src/` and `tests/Test/` (the other tests are not analysed; `tests/Test/` covers `AuditAssertionsTrait`, which `src/` does not use); current suppressions are tracked in `phpstan.neon`.
 - `rector.php` covers `src/` and `tests/`. Keep the first `__invoke()` parameter of `PruneAuditLogsHandler`: Messenger resolves the message from it.
 - The Docker targets delete `composer.lock` and reinstall on every run.
