@@ -48,9 +48,9 @@ final class AuditAssertionsInheritanceAndJsonTest extends KernelTestCase
         $this->entityManager()->persist($bike);
         $this->entityManager()->flush();
 
-        self::assertAuditCount(1, Car::class);
-        self::assertAuditCount(1, Bike::class);
-        self::assertAuditCount(0, Vehicle::class);
+        $this->assertAuditCount(1, Car::class);
+        $this->assertAuditCount(1, Bike::class);
+        $this->assertAuditCount(0, Vehicle::class);
         $this->assertSame((string) $car->getId(), self::getAuditEntries(Car::class)[0]->objectId);
     }
 
@@ -69,7 +69,7 @@ final class AuditAssertionsInheritanceAndJsonTest extends KernelTestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('is a JSON deep diff');
 
-        self::assertAuditFieldChanged(Settings::class, $id, 'options', ['theme' => 'dark'], ['theme' => 'light']);
+        $this->assertAuditFieldChanged(Settings::class, $id, 'options', ['theme' => 'dark'], ['theme' => 'light']);
     }
 
     public function testTheFieldsBesideAJsonDeepDiffAreAsserted(): void
@@ -82,7 +82,7 @@ final class AuditAssertionsInheritanceAndJsonTest extends KernelTestCase
         $settings->options = ['theme' => 'light'];
         $this->entityManager()->flush();
 
-        self::assertAuditFieldChanged(Settings::class, (int) $settings->getId(), 'name', 'settings', 'renamed');
+        $this->assertAuditFieldChanged(Settings::class, (int) $settings->getId(), 'name', 'settings', 'renamed');
     }
 
     private function createAndInitDoctrineProvider(): void

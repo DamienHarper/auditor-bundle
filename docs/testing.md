@@ -37,7 +37,9 @@ Both assertions take an optional last `$message` argument.
 - With single table inheritance, only the entries of the given class are read (`Car::class` does not read the
   entries of `Bike::class`).
 - The values are compared as they are stored in the diff: a `#[DiffLabel]` value is an array with `value` and
-  `label`, a `#[Mask]` value is masked, a date is a string.
+  `label`, a `#[Mask]` value is masked, a date is a string. The keys of array values are compared in any order.
+- `assertAuditFieldChanged()` skips the `associate` and `dissociate` entries, which are not field changes.
+- An entity that is not audited, or has no audit table, fails the assertions with a clear message.
 - A JSON field whose change is recorded as a deep diff has no old and new values: `assertAuditFieldChanged()` fails
   on it. Read its entry with `getAuditEntries()` and `$entry->getDiffs()`.
 - The audit entries of a flush are written when its database transaction commits: assert after the flush.

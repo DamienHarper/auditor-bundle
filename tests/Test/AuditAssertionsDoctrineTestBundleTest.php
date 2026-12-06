@@ -62,7 +62,7 @@ final class AuditAssertionsDoctrineTestBundleTest extends KernelTestCase
         $this->assertInstanceOf(\PDO::class, $native);
         $this->assertTrue($native->inTransaction(), 'The test runs in the static transaction of DAMA.');
 
-        self::assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', $title, 'A new title');
+        $this->assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', $title, 'A new title');
     }
 
     public function testTheEntriesOfATransactionOfTheApplicationAreSeen(): void
@@ -78,8 +78,8 @@ final class AuditAssertionsDoctrineTestBundleTest extends KernelTestCase
             $entityManager->flush();
         });
 
-        self::assertAuditCount($updates + 2, Post::class, $post->getId(), 'update');
-        self::assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', 'First', 'Second');
+        $this->assertAuditCount($updates + 2, Post::class, $post->getId(), 'update');
+        $this->assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', 'First', 'Second');
     }
 
     private function createAndInitDoctrineProvider(): void

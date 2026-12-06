@@ -12,8 +12,10 @@ use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
 use DH\AuditorBundle\Test\AuditAssertionsTrait;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Small;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -51,7 +53,7 @@ final class AuditAssertionsTraitTest extends KernelTestCase
             $this->assertSame('insert', $entry->type);
         }
 
-        self::assertAuditCount(1, Post::class, $post->getId(), 'insert');
+        $this->assertAuditCount(1, Post::class, $post->getId(), 'insert');
     }
 
     public function testEntriesAreMostRecentFirst(): void
@@ -91,7 +93,7 @@ final class AuditAssertionsTraitTest extends KernelTestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains(\sprintf('2 audit entries of "%s" #%s of type "insert".', Post::class, $this->post()->getId()));
 
-        self::assertAuditCount(2, Post::class, $this->post()->getId(), 'insert');
+        $this->assertAuditCount(2, Post::class, $this->post()->getId(), 'insert');
     }
 
     public function testAFieldChangeIsAsserted(): void
@@ -103,8 +105,8 @@ final class AuditAssertionsTraitTest extends KernelTestCase
         $post->setTitle('A new title');
         $this->flush();
 
-        self::assertAuditCount($updates + 1, Post::class, $post->getId(), 'update');
-        self::assertAuditFieldChanged(Post::class, (string) $post->getId(), 'title', $title, 'A new title');
+        $this->assertAuditCount($updates + 1, Post::class, $post->getId(), 'update');
+        $this->assertAuditFieldChanged(Post::class, (string) $post->getId(), 'title', $title, 'A new title');
     }
 
     public function testTheMostRecentChangeOfTheFieldIsAsserted(): void
@@ -116,7 +118,7 @@ final class AuditAssertionsTraitTest extends KernelTestCase
         $post->setBody('A new body');
         $this->flush();
 
-        self::assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', $title, 'A new title');
+        $this->assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', $title, 'A new title');
     }
 
     public function testAWrongChangeFails(): void
@@ -128,7 +130,7 @@ final class AuditAssertionsTraitTest extends KernelTestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('Last change of "title"');
 
-        self::assertAuditFieldChanged(Post::class, (string) $post->getId(), 'title', 'not the old title', 'A new title');
+        $this->assertAuditFieldChanged(Post::class, (string) $post->getId(), 'title', 'not the old title', 'A new title');
     }
 
     public function testAFieldThatNeverChangedFails(): void
@@ -136,7 +138,7 @@ final class AuditAssertionsTraitTest extends KernelTestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('changed "unknown_field"');
 
-        self::assertAuditFieldChanged(Post::class, (string) $this->post()->getId(), 'unknown_field', null, 'x');
+        $this->assertAuditFieldChanged(Post::class, (string) $this->post()->getId(), 'unknown_field', null, 'x');
     }
 
     public function testACustomMessageIsUsed(): void
@@ -144,7 +146,67 @@ final class AuditAssertionsTraitTest extends KernelTestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('my message');
 
-        self::assertAuditFieldChanged(Post::class, (string) $this->post()->getId(), 'unknown_field', null, 'x', 'my message');
+        $this->assertAuditFieldChanged(Post::class, (string) $this->post()->getId(), 'unknown_field', null, 'x', 'my message');
+    }
+
+    public function testTheKeysOfArrayValuesAreComparedInAnyOrder(): void
+    {
+        $post = $this->post();
+        $authors = array_filter($this->entityManager()->getRepository(Author::class)->findAll(), static fn (Author $author): bool => $author !== $post->getAuthor());
+        $this->assertNotEmpty($authors);
+        $post->setAuthor(reset($authors));
+        $this->flush();
+
+        $change = self::getAuditEntries(Post::class, $post->getId(), 'update')[0]->getDiffs()['author'] ?? null;
+        $this->assertIsArray($change);
+        $this->assertIsArray($change['new']);
+        $this->assertGreaterThan(1, \count($change['new']));
+
+        $reversed = static fn (mixed $value): mixed => \is_array($value) ? array_reverse($value, true) : $value;
+        $this->assertAuditFieldChanged(Post::class, (int) $post->getId(), 'author', $reversed($change['old']), $reversed($change['new']));
+    }
+
+    public function testAssociationEntriesAreNotFieldChanges(): void
+    {
+        $post = $this->post();
+        $tag = new Tag()->setTitle('A new tag');
+        $this->entityManager()->persist($tag);
+        $post->addTag($tag);
+        $this->flush();
+
+        $this->assertSame('associate', self::getAuditEntries(Post::class, $post->getId())[0]->type);
+        $this->assertArrayHasKey('source', self::getAuditEntries(Post::class, $post->getId())[0]->getDiffs());
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('changed "source"');
+
+        $this->assertAuditFieldChanged(Post::class, (int) $post->getId(), 'source', null, null);
+    }
+
+    public function testAChangeWithoutOldAndNewValuesFails(): void
+    {
+        $post = $this->post();
+        // a legacy entry whose diff has no old value
+        $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection()->insert($this->auditTable(), [
+            'schema_version' => 1,
+            'type' => 'update',
+            'object_id' => (string) $post->getId(),
+            'diffs' => '{"title":{"new":"A new title"}}',
+            'created_at' => '2999-01-01 00:00:00',
+        ]);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('has no old and new values');
+
+        $this->assertAuditFieldChanged(Post::class, (int) $post->getId(), 'title', null, 'A new title');
+    }
+
+    public function testAnEntityThatIsNotAuditedFails(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('"stdClass" is not audited');
+
+        $this->assertAuditCount(0, \stdClass::class);
     }
 
     private function createAndInitDoctrineProvider(): void
@@ -164,6 +226,19 @@ final class AuditAssertionsTraitTest extends KernelTestCase
 
     private function flush(): void
     {
-        $this->provider->getAuditingServiceForEntity(Post::class)->getEntityManager()->flush();
+        $this->entityManager()->flush();
+    }
+
+    private function entityManager(): EntityManagerInterface
+    {
+        return $this->provider->getAuditingServiceForEntity(Post::class)->getEntityManager();
+    }
+
+    private function auditTable(): string
+    {
+        $reader = self::getContainer()->get(Reader::class);
+        $this->assertInstanceOf(Reader::class, $reader);
+
+        return $reader->getEntityAuditTableName(Post::class);
     }
 }

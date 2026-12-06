@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Test;
 
 use DH\Auditor\Model\Entry;
+use DH\Auditor\Model\TransactionType;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
@@ -47,6 +48,10 @@ trait AuditAssertionsTrait
         Assert::assertInstanceOf(Reader::class, $reader);
 
         $provider = $reader->getProvider();
+        if (!$provider->hasAuditTable($entity)) {
+            Assert::fail(\sprintf('"%s" is not audited, or has no audit table.', $entity));
+        }
+
         $query = new Query(
             $reader->getEntityAuditTableName($entity),
             $provider->getStorageServiceForEntity($entity)->getEntityManager()->getConnection(),
@@ -81,15 +86,21 @@ trait AuditAssertionsTrait
 
     /**
      * Asserts that the most recent audit entry of the object that changed $field recorded it from $old to $new, as
-     * stored in the diff (a #[DiffLabel] value is an array with "value" and "label", a #[Mask] value is masked). A
-     * JSON field whose change was recorded as a deep diff has no old and new values: read its entry with
-     * getAuditEntries().
+     * stored in the diff (a #[DiffLabel] value is an array with "value" and "label", a #[Mask] value is masked). The keys
+     * of array values are compared in any order. A JSON field whose change was recorded as a deep diff has no old and
+     * new values: read its entry with getAuditEntries(). The associate and dissociate entries are not field changes
+     * and are skipped.
      *
      * @param class-string $entity
      */
     public static function assertAuditFieldChanged(string $entity, int|string $id, string $field, mixed $old, mixed $new, string $message = ''): void
     {
         foreach (self::getAuditEntries($entity, $id) as $entry) {
+            // the diff of an association has no "changes": its keys (source, target...) are not fields
+            if (\in_array($entry->type, [TransactionType::Associate->value, TransactionType::Dissociate->value], true)) {
+                continue;
+            }
+
             $diffs = $entry->getDiffs();
             if (!\array_key_exists($field, $diffs)) {
                 continue;
@@ -99,12 +110,31 @@ trait AuditAssertionsTrait
                 Assert::fail('' !== $message ? $message : \sprintf('The last change of "%s" of "%s" #%s is a JSON deep diff, without old and new values: read it with getAuditEntries().', $field, $entity, $id));
             }
 
-            $change = \is_array($diffs[$field]) ? $diffs[$field] : [];
-            Assert::assertSame(['old' => $old, 'new' => $new], ['old' => $change['old'] ?? null, 'new' => $change['new'] ?? null], '' !== $message ? $message : \sprintf('Last change of "%s" of "%s" #%s.', $field, $entity, $id));
+            $change = $diffs[$field];
+            if (!\is_array($change) || !\array_key_exists('old', $change) || !\array_key_exists('new', $change)) {
+                Assert::fail('' !== $message ? $message : \sprintf('The last change of "%s" of "%s" #%s has no old and new values.', $field, $entity, $id));
+            }
+
+            // Entry::getDiffs() sorts the keys of the array values
+            Assert::assertSame(['old' => self::sortAuditValueKeys($old), 'new' => self::sortAuditValueKeys($new)], ['old' => self::sortAuditValueKeys($change['old']), 'new' => self::sortAuditValueKeys($change['new'])], '' !== $message ? $message : \sprintf('Last change of "%s" of "%s" #%s.', $field, $entity, $id));
 
             return;
         }
 
         Assert::fail('' !== $message ? $message : \sprintf('No audit entry of "%s" #%s changed "%s".', $entity, $id, $field));
+    }
+
+    /**
+     * Sorts the keys of the arrays of $value, recursively.
+     */
+    private static function sortAuditValueKeys(mixed $value): mixed
+    {
+        if (!\is_array($value)) {
+            return $value;
+        }
+
+        ksort($value);
+
+        return array_map(self::sortAuditValueKeys(...), $value);
     }
 }
