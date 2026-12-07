@@ -18,6 +18,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
+use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 
 /**
@@ -46,6 +47,9 @@ final class McpServerCommand extends Command
      */
     private $output = STDOUT;
 
+    /**
+     * @param ?UserProviderInterface<UserInterface> $userProvider
+     */
     public function __construct(
         private readonly AuditTools $tools,
         private readonly ?UserProviderInterface $userProvider = null,

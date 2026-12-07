@@ -10,7 +10,6 @@ use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\AuditorBundle\Tests\Controller\McpControllerTest;
 use Mcp\Server\Transport\StreamableHttpTransport;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
@@ -62,7 +61,6 @@ final readonly class McpController
 
         // host and origin checks belong to the application (framework.trusted_hosts) and its firewall
         $response = $builder->build()->run(new StreamableHttpTransport($psrRequest, $factory, $factory, $this->logger, []));
-        \assert($response instanceof ResponseInterface);
 
         return new HttpFoundationFactory()->createResponse($response);
     }
