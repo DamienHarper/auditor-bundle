@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to sync (e.g. 7.1.0)'
+        description: 'Tag to sync (e.g. 8.1.0)'
         required: true
         type: string
 
@@ -42,35 +42,57 @@ jobs:
         id: versions
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-          VERSIONS_FILE: ./auditor-docs/auditor-bundle_versions.json
+          VERSIONS_FILE: auditor-docs/auditor-bundle_versions.json
         run: |
-          MAJOR=$(echo "$TAG" | cut -d. -f1)
-          MINOR=$(echo "$TAG" | cut -d. -f2)
-          PATCH=$(echo "$TAG" | cut -d. -f3)
-          is_frozen() {
-            node -e "process.exit(require(process.argv[1]).includes(process.argv[2]) ? 0 : 1)" "$VERSIONS_FILE" "$1"
-          }
+          # A manual run can be given any string: only a release tag is synced.
+          if ! [[ "$TAG" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag (X.Y.Z)."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # A tag of an already frozen major comes from a maintenance branch: syncing it would
-          # overwrite the published docs of the newer major.
-          if is_frozen "${MAJOR}.x"; then
-            echo "::notice::${MAJOR}.x docs are frozen in auditor-docs, tag $TAG is not synced."
+          skip() {
+            echo "::notice::$1"
             echo "sync=false" >> "$GITHUB_OUTPUT"
             echo "freeze=false" >> "$GITHUB_OUTPUT"
             exit 0
+          }
+          # Only the highest release tag of a major is synced: a tag of an older minor (maintenance branch), or a run
+          # that starts after a newer tag was pushed, would replace newer docs.
+          HIGHEST=$(git ls-remote --tags --refs origin "refs/tags/${MAJOR}.*" | sed 's#.*refs/tags/##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ "$TAG" != "$HIGHEST" ]; then
+            skip "$HIGHEST is the latest ${MAJOR}.x release, tag $TAG is not synced."
+          fi
+          # Frozen versions: the step fails if the file cannot be read.
+          FROZEN=$(node -e 'const v = require(require("path").resolve(process.argv[1])); if (!Array.isArray(v)) throw new Error(process.argv[1] + " is not a list"); console.log(v.join(" "))' "$VERSIONS_FILE")
+          # Major of the published docs: the one after the latest frozen version (currentVersionLabel() in
+          # auditor-docs/docusaurus.config.mjs), 1 when none is frozen.
+          LATEST_FROZEN=$(printf '%s\n' $FROZEN | sort -V | tail -n 1)
+          if [ -n "$LATEST_FROZEN" ]; then
+            PUBLISHED=$(( ${LATEST_FROZEN%%.*} + 1 ))
+          else
+            PUBLISHED=1
+          fi
+          if [[ " $FROZEN " == *" ${MAJOR}.x "* ]] || [ "$MAJOR" -lt "$PUBLISHED" ]; then
+            # A tag of an older major comes from a maintenance branch: syncing it would overwrite the published docs.
+            skip "The published docs are ${PUBLISHED}.x, tag $TAG is not synced."
+          fi
+          if [ "$MAJOR" -gt $(( PUBLISHED + 1 )) ]; then
+            # Freezing the published docs would label the new ones (PUBLISHED+1).x.
+            echo "::error::The published docs are ${PUBLISHED}.x: tag $TAG skips a major, freeze and label the docs by hand."
+            exit 1
           fi
           echo "sync=true" >> "$GITHUB_OUTPUT"
-          # On a new major (X.0.0), the published docs are those of the previous major: freeze them
-          # as (X-1).x before replacing them, unless that version is already frozen (re-run).
-          FREEZE_LABEL="$((MAJOR - 1)).x"
-          if [ "$MAJOR" -gt 1 ] && [ "$MINOR" -eq 0 ] && [ "$PATCH" -eq 0 ] && ! is_frozen "$FREEZE_LABEL"; then
+          echo "frozen=$FROZEN" >> "$GITHUB_OUTPUT"
+          if [ "$MAJOR" -gt "$PUBLISHED" ]; then
+            # A new major: freeze the published docs before replacing them, also when the X.0.0 run did not sync.
             echo "freeze=true" >> "$GITHUB_OUTPUT"
-            echo "freeze_label=$FREEZE_LABEL" >> "$GITHUB_OUTPUT"
+            echo "freeze_label=${PUBLISHED}.x" >> "$GITHUB_OUTPUT"
           else
             echo "freeze=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Freeze the published major (on X.0.0 only)
+      - name: Freeze the published major
         if: steps.versions.outputs.freeze == 'true'
         working-directory: auditor-docs
         env:
@@ -96,10 +118,32 @@ jobs:
         if: steps.versions.outputs.sync == 'true'
         env:
           TAG: ${{ steps.versions.outputs.tag }}
+          FROZEN: ${{ steps.versions.outputs.frozen }}
+          VERSIONS_FILE: auditor-bundle_versions.json
         run: |
           cd auditor-docs
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --staged --quiet || git commit -m "chore: sync auditor-bundle docs from tag $TAG"
-          git push
+          # The other packages push to auditor-docs too: rebase on their commits and retry.
+          for attempt in 1 2 3 4 5; do
+            if git push; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              break
+            fi
+            sleep $(( attempt * 5 ))
+            if ! git pull --rebase; then
+              git rebase --abort || true
+              break
+            fi
+            # Another run of this package froze a version meanwhile: the docs computed here are stale.
+            if [ "$(git show "@{u}:$VERSIONS_FILE" | node -e 'let s = ""; process.stdin.on("data", (d) => s += d).on("end", () => console.log(JSON.parse(s).join(" ")))')" != "$FROZEN" ]; then
+              echo "::error::The frozen versions of auditor-docs changed during the sync: run it again."
+              exit 1
+            fi
+          done
+          echo "::error::Could not push to auditor-docs."
+          exit 1
