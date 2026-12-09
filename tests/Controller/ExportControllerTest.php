@@ -129,6 +129,24 @@ final class ExportControllerTest extends WebTestCase
         $this->assertNotEmpty(array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent()))));
     }
 
+    public function testExportDatesWithoutOffsetAreReadInTheTimezoneOfTheAuditor(): void
+    {
+        $timezone = new \DateTimeZone($this->provider->getAuditor()->getConfiguration()->timezone);
+        $from = new \DateTimeImmutable('-1 hour', $timezone)->format('Y-m-d H:i:s');
+
+        // a default timezone far from the one of the auditor must not move the date
+        $defaultTimezone = date_default_timezone_get();
+        date_default_timezone_set('Pacific/Pago_Pago');
+
+        try {
+            $this->client->request('GET', '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from='.rawurlencode($from));
+        } finally {
+            date_default_timezone_set($defaultTimezone);
+        }
+
+        $this->assertNotEmpty(array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent()))));
+    }
+
     public function testExportToADateIncludesTheWholeDay(): void
     {
         $today = new \DateTimeImmutable('now', new \DateTimeZone($this->provider->getAuditor()->getConfiguration()->timezone))->format('Y-m-d');
