@@ -109,7 +109,7 @@ final class ExportControllerTest extends WebTestCase
         $this->client->request('GET', '/audit/export?format=csv&entity='.UrlHelper::namespaceToParam(Tag::class).'&id='.$tag->getId());
         $content = $this->client->getInternalResponse()->getContent();
 
-        $this->assertStringContainsString('say \\""hi\\"" \\\\', $content);
+        $this->assertStringContainsString('say \""hi\"" \\\\', $content);
         $lines = array_map(static fn (string $line): array => str_getcsv($line, escape: ''), explode("\n", mb_rtrim($content, "\n")));
         $this->assertCount(2, $lines);
         $row = array_combine($lines[0], $lines[1]);
@@ -121,8 +121,8 @@ final class ExportControllerTest extends WebTestCase
     public function testExportDatesAreConvertedToTheTimezoneOfTheAuditor(): void
     {
         // the entries are stored in the timezone of the auditor: a date with an offset is converted to it
-        $from = new \DateTimeImmutable('-1 hour')->setTimezone(new \DateTimeZone('Pacific/Kiritimati'))->format(\DATE_ATOM);
-        $to = new \DateTimeImmutable('+1 hour')->setTimezone(new \DateTimeZone('Pacific/Pago_Pago'))->format(\DATE_ATOM);
+        $from = new \DateTimeImmutable('-1 hour')->setTimezone(new \DateTimeZone('Pacific/Kiritimati'))->format(DATE_ATOM);
+        $to = new \DateTimeImmutable('+1 hour')->setTimezone(new \DateTimeZone('Pacific/Pago_Pago'))->format(DATE_ATOM);
 
         $this->client->request('GET', '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from='.rawurlencode($from).'&to='.rawurlencode($to));
 
