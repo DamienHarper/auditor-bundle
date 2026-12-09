@@ -170,7 +170,7 @@ revisions, so that the comparison can be moved along the history.
 | `format`    | `ndjson` (default, recommended for large exports), `json` or `csv`           |
 | `entity`    | Entity to export (`App-Entity-User`); all the entities the user can view when omitted |
 | `id`        | Object ID                                                                    |
-| `from`, `to`| Creation date range (ISO 8601, e.g. `2026-01-01`)                            |
+| `from`, `to`| Creation date range (ISO 8601, e.g. `2026-01-01`), see below                 |
 | `blame_id`  | User ID                                                                      |
 | `anonymize` | `1` to remove the user (ID, name, class, firewall, impersonator) and the IP address |
 
@@ -181,6 +181,14 @@ revisions, so that the comparison can be moved along the history.
 Each entry carries the blame as flat fields: `blame_id`, `blame_user`, `blame_user_fqdn`, `blame_user_firewall`,
 `blame_impersonator_id`, `blame_impersonator` and `blame_impersonator_fqdn` (the user who impersonated the author, if
 any), `ip` and `blame_via`.
+
+`from` and `to` are read in the timezone of the auditor (`timezone` option), in which the entries are stored; a date
+with an offset (`2026-01-01T00:00:00+02:00`) is converted to it. A `to` date without a time (`2026-12-31`) includes the
+whole day.
+
+The CSV follows RFC 4180: a quote inside a cell is doubled and the backslash is no escape character (read it with
+`fgetcsv($handle, escape: '')`). Cells are written as they are: a value that starts with `=`, `+`, `-` or `@` may be
+taken for a formula by a spreadsheet, so import the file as text.
 
 The export follows the same access rules as the viewer (see [Access Control](#-access-control)): an entity the user
 cannot view is refused, or left out when no entity is given. From the command line, the provider's `audit:export`

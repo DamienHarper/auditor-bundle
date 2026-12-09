@@ -44,8 +44,14 @@ final readonly class ExportController
         $fromParam = $request->query->getString('from', '');
         $toParam = $request->query->getString('to', '');
 
-        $from = '' !== $fromParam ? $this->parseDate($fromParam, 'from') : null;
-        $to = '' !== $toParam ? $this->parseDate($toParam, 'to') : null;
+        // the dates of the entries are stored in the timezone of the auditor
+        $timezone = new \DateTimeZone($reader->getProvider()->getAuditor()->getConfiguration()->timezone);
+        $from = '' !== $fromParam ? $this->parseDate($fromParam, 'from', $timezone) : null;
+        $to = '' !== $toParam ? $this->parseDate($toParam, 'to', $timezone) : null;
+        if ($to instanceof \DateTimeImmutable && 1 === preg_match('/^\d{4}-\d{2}-\d{2}$/', $toParam)) {
+            // a date without time: the whole day is included
+            $to = $to->setTime(23, 59, 59, 999_999);
+        }
 
         $id = $request->query->getString('id', '');
         $blameId = $request->query->getString('blame_id', '');
@@ -65,8 +71,6 @@ final readonly class ExportController
 
         $extension = $format;
         $filename = \sprintf('audit-export-%s-%s.%s', $filenameBase, new \DateTimeImmutable()->format('Ymd-His'), $extension);
-
-        $timezone = new \DateTimeZone($reader->getProvider()->getAuditor()->getConfiguration()->timezone);
 
         return new StreamedResponse(
             function () use ($reader, $entities, $id, $blameId, $from, $to, $format, $anonymize, $timezone): void {
@@ -179,10 +183,13 @@ final readonly class ExportController
         return $entities;
     }
 
-    private function parseDate(string $value, string $param): \DateTimeImmutable
+    /**
+     * A date without offset is read in the timezone of the auditor, one with an offset is converted to it.
+     */
+    private function parseDate(string $value, string $param, \DateTimeZone $timezone): \DateTimeImmutable
     {
         try {
-            return new \DateTimeImmutable($value);
+            return new \DateTimeImmutable($value, $timezone)->setTimezone($timezone);
         } catch (\Exception) {
             throw new BadRequestHttpException(\sprintf("Invalid date for '%s': %s.", $param, $value));
         }
@@ -233,7 +240,8 @@ final readonly class ExportController
             throw new \RuntimeException('Failed to open temporary stream for CSV generation.');
         }
 
-        fputcsv($stream, $fields, escape: '\\');
+        // RFC 4180: quotes doubled, no escape character
+        fputcsv($stream, $fields, escape: '');
         rewind($stream);
         $line = stream_get_contents($stream);
         fclose($stream);
