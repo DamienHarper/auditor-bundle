@@ -183,8 +183,9 @@ Each entry carries the blame as flat fields: `blame_id`, `blame_user`, `blame_us
 any), `ip` and `blame_via`.
 
 `from` and `to` are read in the timezone of the auditor (`timezone` option), in which the entries are stored; a date
-with an offset (`2026-01-01T00:00:00+02:00`) is converted to it. A `to` date without a time (`2026-12-31`) includes the
-whole day.
+with an offset is converted to it (`2026-01-01T00:00:00+02:00`, written `2026-01-01T00:00:00%2B02:00` in a URL, where
+`+` stands for a space). A `to` date without a time (`2026-12-31`) includes the whole day; a `from` date later than the
+`to` date is refused (400).
 
 The CSV follows RFC 4180: a quote inside a cell is doubled and the backslash is no escape character (read it with
 `fgetcsv($handle, escape: '')`). Cells are written as they are: a value that starts with `=`, `+`, `-` or `@` may be

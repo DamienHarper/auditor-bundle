@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\Controller;
 
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
@@ -149,15 +150,32 @@ final class ExportControllerTest extends WebTestCase
 
     public function testExportToADateIncludesTheWholeDay(): void
     {
-        $today = new \DateTimeImmutable('now', new \DateTimeZone($this->provider->getAuditor()->getConfiguration()->timezone))->format('Y-m-d');
-        $url = '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from='.$today.'&to=';
+        // every entry of the tags in the last second of the day: the SQLite database keeps the microseconds
+        $reader = new Reader($this->provider);
+        $this->provider->getStorageServiceForEntity(Tag::class)->getEntityManager()->getConnection()->executeStatement(
+            \sprintf('UPDATE %s SET created_at = ?', $reader->getEntityAuditTableName(Tag::class)),
+            ['2026-12-31 23:59:59.500000'],
+        );
+        $url = '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from=2026-12-31&to=';
 
-        $this->client->request('GET', $url.$today);
-        $this->assertNotEmpty(array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent()))));
+        $this->client->request('GET', $url.'2026-12-31');
+        $lines = array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent())));
+        $this->assertCount($reader->createQuery(Tag::class, ['page_size' => null])->count(), $lines);
+        $this->assertNotEmpty($lines);
 
         // with a time, the date is taken as it is
-        $this->client->request('GET', $url.$today.'T00:00:00');
+        $this->client->request('GET', $url.'2026-12-31T23:59:59');
         $this->assertSame('', mb_trim($this->client->getInternalResponse()->getContent()));
+    }
+
+    public function testExportRefusesAFromDateLaterThanTheToDate(): void
+    {
+        $this->client->request('GET', '/audit/export?from=2026-02-01&to=2026-01-31');
+        $this->assertResponseStatusCodeSame(400);
+
+        // the same day as both bounds is the whole day
+        $this->client->request('GET', '/audit/export?from=2026-01-31&to=2026-01-31');
+        $this->assertResponseIsSuccessful();
     }
 
     public function testExportWithEntityFilter(): void

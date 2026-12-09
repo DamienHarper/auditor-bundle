@@ -53,6 +53,11 @@ final readonly class ExportController
             $to = $to->setTime(23, 59, 59, 999_999);
         }
 
+        if ($from instanceof \DateTimeImmutable && $to instanceof \DateTimeImmutable && $from > $to) {
+            // checked before the response is streamed: the date range filter would fail once the headers are sent
+            throw new BadRequestHttpException("The 'from' date must not be later than the 'to' date.");
+        }
+
         $id = $request->query->getString('id', '');
         $blameId = $request->query->getString('blame_id', '');
         $anonymize = $request->query->getBoolean('anonymize', false);
