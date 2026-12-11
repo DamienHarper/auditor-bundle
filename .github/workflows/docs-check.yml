@@ -1,0 +1,17 @@
+name: Check the docs
+
+# Builds the documentation site with the docs/ folder of the pull request and checks its links (reusable workflow of
+# auditor-docs). The built site is attached to the run (artifact "site").
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    uses: DamienHarper/auditor-docs/.github/workflows/check.yml@master
+    with:
+      package: auditor-bundle
