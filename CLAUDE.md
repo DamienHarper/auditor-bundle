@@ -132,6 +132,9 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 - Tests always run on SQLite files under `tests/App/var/` (`tests/App/config/packages/doctrine.yaml`): platform-specific behaviour is tested in the provider.
 - The `assertions` environment of the test app (`bundles.php`, `when@assertions` in `doctrine.yaml`), booted with `self::bootKernel(['environment' => 'assertions'])` by `tests/Test/`, registers `DAMADoctrineTestBundle` (static connections off unless a test turns them on with `StaticDriver`) and maps the provider's `Inheritance/SingleTable` fixtures and `tests/Fixtures/Assertions/`.
 
+### Configuration page
+`tests/Docs/ConfigurationPageTest.php` fails when an option of `dh_auditor` has no `###` section in its `##` group of `docs/configuration/index.md` (root keys except `providers` under "Global Options"; the options of the Doctrine provider's `Configuration::configureOptions()` plus the doctrine keys `normalizeProvidersConfig()` gives a default to, such as `retention`, under "Doctrine Provider Options") or no line at its level of the Quick Reference (4 spaces for the root, 12 under `providers.doctrine`): document a new option in both.
+
 ### `Entry` model
 `$entry->type` is a plain string, `$entry->extraData` is already decoded, `$entry->blame` is the decoded blame array with the `username`, `userFqdn`, `userFirewall`, `ip`, `impersonator` and `via` shortcuts (schema v2). See the core `CLAUDE.md` for details.
 
