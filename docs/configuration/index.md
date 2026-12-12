@@ -134,6 +134,20 @@ dh_auditor:
 > [!TIP]
 > See [Role Checker Customization](../customization/role-checker.md) for creating custom checkers.
 
+### extra_data_provider
+
+| Type             | Default | Description                                              |
+|------------------|---------|----------------------------------------------------------|
+| `string\|null`   | `null`  | Service ID of a callable adding extra data to every entry |
+
+```yaml
+dh_auditor:
+    extra_data_provider: dh_auditor.extra_data_provider   # the route name, during an HTTP request
+```
+
+> [!TIP]
+> See [Extra Data](../customization/extra-data.md) for the built-in provider and custom ones.
+
 ## 🗄️ Doctrine Provider Options
 
 All options under `providers.doctrine`:

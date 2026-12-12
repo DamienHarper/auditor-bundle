@@ -329,6 +329,9 @@ built site is attached to the run. To preview locally, from a clone of
 DOCS_LOCAL=auditor-bundle=../auditor-bundle/docs npm run dev
 ```
 
+A new configuration option needs its own `###` section in [the configuration page](configuration/index.md) and a
+line in its Quick Reference: `ConfigurationPageTest` fails otherwise.
+
 ### Style Guide
 
 - One task or one subject per page, with a complete code example (its `use` statements included).
