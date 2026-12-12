@@ -68,7 +68,27 @@ final class McpControllerTest extends WebTestCase
         $result = $this->call(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 
         $this->assertSame(200, $this->client->getResponse()->getStatusCode());
-        $this->assertSame(['list_audited_entities', 'get_entity_history', 'get_root_history', 'get_transaction', 'search_entries', 'diff_between'], array_column($result['tools'], 'name'));
+        $this->assertSame(['list_audited_entities', 'get_entity_history', 'get_root_history', 'get_transaction', 'search_entries', 'diff_between', 'count_entries'], array_column($result['tools'], 'name'), 'The Doctrine reader can count.');
+    }
+
+    public function testValueSearchAndCounts(): void
+    {
+        $this->login('dark.vador', ['ROLE_USER']);
+
+        $found = $this->call($this->tool('search_entries', ['entities' => ['Post'], 'values' => [['field' => 'title', 'value' => 'Second post']]]));
+        $this->assertFalse($found['isError'] ?? false);
+        $this->assertSame(['insert'], array_column($found['structuredContent']['entries'], 'type'));
+        $this->assertSame('Second post', $found['structuredContent']['entries'][0]['changes']['title']['new']);
+
+        $redacted = $this->call($this->tool('search_entries', ['values' => [['field' => 'email', 'value' => 'john.doe@gmail.com']]]));
+        $this->assertTrue($redacted['isError']);
+        $this->assertStringContainsString('are redacted: they cannot be searched', (string) $redacted['content'][0]['text']);
+
+        $count = $this->call($this->tool('count_entries', ['entities' => ['Post'], 'types' => ['insert'], 'byDay' => true]));
+        $this->assertFalse($count['isError'] ?? false);
+        $this->assertSame(4, $count['structuredContent']['entries']);
+        $this->assertSame(1, $count['structuredContent']['actions'], 'The four posts are inserted by one flush.');
+        $this->assertSame(1, array_sum($count['structuredContent']['by_day']));
     }
 
     public function testTheClientReadsAsItsUser(): void

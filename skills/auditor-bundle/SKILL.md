@@ -323,8 +323,8 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 | `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<identifier>`: reads as that user; without it, only entities with no `view` role). Needs `dh_auditor.mcp: true` and `damienharper/auditor-mcp` |
 
 MCP server (opt-in): `dh_auditor.mcp` takes `expose_ip` (false), `expose_username` (true), `expose_extra_data` (false),
-`redacted_fields` (`email` or `App\Entity\User::phone`), page limits, and `http: {enabled: true, required_role: ...}`
-for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; put it behind a firewall of
+`redacted_fields` (`email` or `App\Entity\User::phone`; not searchable by value), `value_search` (true), page limits,
+and `http: {enabled: true, required_role: ...}` for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; put it behind a firewall of
 the app, e.g. a stateless `access_token` one). Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/mcp
 
 ## 8. Assert the audit in application tests

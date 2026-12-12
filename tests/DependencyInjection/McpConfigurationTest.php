@@ -52,6 +52,7 @@ final class McpConfigurationTest extends KernelTestCase
         $this->assertFalse($options->exposeUsername);
         $this->assertFalse($options->exposeExtraData);
         $this->assertSame(['email', Post::class.'::body'], $options->redactedFields);
+        $this->assertFalse($options->valueSearch);
 
         $this->assertInstanceOf(AuditTools::class, $container->get(AuditTools::class));
         $this->assertInstanceOf(PhraserHistoryDescriber::class, $container->get(PhraserHistoryDescriber::class));

@@ -34,15 +34,32 @@ dh_auditor:
 | Tool | What it returns |
 |---|---|
 | `list_audited_entities` | The audited entities the current user can read |
-| `get_entity_history` | The history of one object (`entity`, `id`), filtered by types, changed fields and dates |
+| `get_entity_history` | The history of one object (`entity`, `id`), and on its first page whether it is deleted now |
 | `get_root_history` | The history of a business object and of the entities attached to it (audit roots) |
 | `get_transaction` | Every entry written by one flush |
-| `search_entries` | Entries across entities, by user, types, changed fields and dates |
-| `diff_between` | The net change of each field of an object between two dates |
+| `search_entries` | Entries across entities: by user, types, changed fields, dates, origin, impersonation, field values, extra data |
+| `diff_between` | The net change of each field of an object between two dates, or between two of its actions (`fromTransaction`, `toTransaction`) |
+| `count_entries` | The number of entries and actions matching the same filters, per entity and, with `byDay`, by day |
+
+The history and search tools share their filters:
+
+| Filter | Keeps the changes… |
+|---|---|
+| `types`, `fields`, `userIds` | of these operations, that changed one of these fields, made by these users |
+| `since`, `until` | made in the period (ISO 8601, `until` excluded) |
+| `origins` | made from `http` (a web request), `console` (a command), `messenger` (a worker) or `system` |
+| `anonymous` | made without user |
+| `impersonated`, `impersonatorId` | made while a user impersonated another one (switch user), or this one |
+| `values` | that changed fields from or to values (`[{"field": "status", "value": "cancelled"}]`, `"side": "old"` for the old value), all must match |
+| `extraData` | whose extra data holds these values (`{"route": "app_order_cancel"}`), only with `expose_extra_data` |
 
 Each result holds a text (one readable phrase per action, from the same translations as the viewer) and structured data
-(the entries, `has_more`, `next_cursor`). Lists are paged with cursors, most recent first. Entities can be named by their
-FQCN or, when it is unique, by their short name.
+(the entries with their `origin`, `has_more`, `next_cursor`). Lists are paged with cursors, most recent first. Entities
+can be named by their FQCN or, when it is unique, by their short name.
+
+> [!NOTE]
+> The filters on the impersonator, the field values and the extra data need a database with JSON search (MySQL 5.7+,
+> MariaDB 10.2.3+, PostgreSQL 9.4+, SQLite 3.38+), like the `fields` filter.
 
 ## 🖥️ Local use: `audit:mcp` (stdio)
 
@@ -141,10 +158,16 @@ dh_auditor:
         redacted_fields:           # values replaced with "[redacted]", the change itself is kept
             - email                            # in every entity
             - App\Entity\User::phone           # in one entity
+        value_search: true         # false: the "values" filter is refused
 ```
 
 Redaction happens before anything reads the entries, so the phrases never leak a redacted value. Fields marked
 `#[Mask]` are already masked in the audit tables.
+
+Searching by value tells a value even when it is not returned ("which users had this email?"): the `values` filter is
+refused on a redacted field (of any entity searched, its subclasses included), `extraData` unless `expose_extra_data`
+is on, and both on a string longer than `max_value_length`. Set
+`value_search: false` to refuse every value search.
 
 ## 🔌 Without the bundle
 
