@@ -308,15 +308,32 @@ For feature requests:
 
 ## 📖 Documentation Contributions
 
-Documentation lives in the `docs/` directory and uses Markdown.
+The documentation lives in the `docs/` directory, in Markdown. The [documentation site](https://damienharper.github.io/auditor-docs/)
+publishes it from the highest tag of each major, and the
+[writing rules](https://github.com/DamienHarper/auditor-docs/blob/master/CONTRIBUTING-DOCS.md) are shared by all
+the auditor packages.
+
+### Adding a New Page
+
+1. Create the `.md` file in the section it belongs to; its first `# Heading` is its title.
+2. Give it a front matter `description` (one sentence, 160 characters at most).
+3. Add it to `docs/sidebar.json`.
+4. Link it from the related pages, with relative links to the `.md` files.
+5. If you move or remove a page, map its former path to its new one in `docs/redirects.json`.
+
+A pull request that changes `docs/` builds the site with it and checks every link (`docs-check` workflow); the
+built site is attached to the run. To preview locally, from a clone of
+[auditor-docs](https://github.com/DamienHarper/auditor-docs) next to this repository:
+
+```bash
+DOCS_LOCAL=auditor-bundle=../auditor-bundle/docs npm run dev
+```
 
 ### Style Guide
 
-- ✅ Use clear, simple language
-- ✅ Include code examples
-- ✅ Add internal links to related content
-- ✅ Use standard Markdown tables with pipes
-- ✅ Test all code examples
+- One task or one subject per page, with a complete code example (its `use` statements included).
+- Tables for options and parameters, GitHub alerts (`> [!WARNING]`) for warnings.
+- No information only in an image or a diagram.
 
 ## ❓ Questions?
 
