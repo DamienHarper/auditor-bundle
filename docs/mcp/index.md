@@ -1,5 +1,6 @@
 ---
-description: "Expose the audit log to AI assistants through the read-only MCP server of auditor-bundle: audit:mcp over stdio, the HTTP endpoint, identity, access control and privacy options."
+description: "Let AI assistants read the audit log through a read-only MCP server: audit:mcp over stdio, the /audit/mcp endpoint, access control and privacy."
+since: "8.2"
 ---
 
 # MCP Server
@@ -28,7 +29,7 @@ dh_auditor:
     mcp: true            # registers the audit:mcp command
 ```
 
-## 🧰 Tools
+## 📋 Tools
 
 | Tool | What it returns |
 |---|---|
@@ -67,7 +68,9 @@ Client configuration (Claude Desktop, Claude Code `.mcp.json`…):
 }
 ```
 
-Whoever can run this command can read as any user: keep it for people who already have shell access to the application.
+> [!WARNING]
+> Whoever can run this command can read as any user: keep it for people who already have shell access to the
+> application.
 
 ## 🌐 Remote use: the HTTP endpoint
 
@@ -115,7 +118,9 @@ security:
 }
 ```
 
-The endpoint checks no `Origin` nor `Host` header: serve it over HTTPS, behind your firewall, on the hosts you trust.
+> [!WARNING]
+> The endpoint checks no `Origin` nor `Host` header: serve it over HTTPS, behind your firewall, on the hosts you
+> trust (`framework.trusted_hosts`).
 
 ## 🔒 Privacy options
 

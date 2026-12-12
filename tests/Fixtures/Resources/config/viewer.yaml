@@ -1,0 +1,5 @@
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true

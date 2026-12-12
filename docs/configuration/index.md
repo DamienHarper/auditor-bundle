@@ -20,6 +20,7 @@ dh_auditor:
     timezone: 'UTC'                         # Timezone for audit timestamps
     user_provider: 'dh_auditor.user_provider'
     security_provider: 'dh_auditor.security_provider'
+    anonymize_ip: false                     # Store 192.168.1.0 for 192.168.1.42
     role_checker: 'dh_auditor.role_checker'
     extra_data_provider: ~                  # Service adding extra data to audit entries (opt-in)
     mcp: false                              # Read-only MCP server (needs damienharper/auditor-mcp), see MCP Server
@@ -102,6 +103,23 @@ dh_auditor:
 
 > [!TIP]
 > See [Security Provider Customization](../customization/security-provider.md) for creating custom providers.
+
+### anonymize_ip
+
+| Type   | Default | Description                                               |
+|--------|---------|-----------------------------------------------------------|
+| `bool` | `false` | Anonymize the client IP recorded by the security provider |
+
+The client IP returned by the security provider, built-in or custom, is then recorded through `IpUtils::anonymize()`:
+the last byte of an IPv4 address and the last 8 bytes of an IPv6 address are set to zero (`192.168.1.42` is stored as `192.168.1.0`); an
+IPv4-mapped IPv6 address is treated as IPv4 (`::ffff:192.168.1.42` is stored as `::ffff:192.168.1.0`). A client address
+that is not an IP (`unix:` behind a socket) is recorded as it is. The IP addresses recorded before are left as they
+are.
+
+```yaml
+dh_auditor:
+    anonymize_ip: true
+```
 
 ### role_checker
 
@@ -526,6 +544,7 @@ dh_auditor:
 |-------------|--------|---------|---------------------|
 | `enabled`   | `bool` | `false` | Enable the viewer   |
 | `page_size` | `int`  | `50`    | Actions per page of the lists of actions; revisions per page of the revisions of an object; default entries per page of the `<twig:DhAuditor:History>` component |
+| `access_log` | `bool` | `false` | Log each request of the viewer and of the export (`auditor` channel), see [Access Log](../viewer/index.md#access-log) |
 | `activity_graph` | `array` | | Activity graph of the overview (`enabled`, `days`, `layout`, `cache`), see [Activity Graph](../viewer/index.md#-activity-graph) |
 
 ### retention

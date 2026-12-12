@@ -1,6 +1,6 @@
 ---
 name: auditor-bundle
-description: Use when adding audit logs or an entity change history to a Symfony application with damienharper/auditor-bundle 8.x (formerly DoctrineAuditBundle), on top of auditor 5.x and auditor-doctrine-provider 2.x. Covers install, the dh_auditor YAML configuration, entity attributes, the audit viewer and its security (roles), custom user, security and role providers, extra data, blame contexts, console commands, the read-only MCP server for AI assistants and audit table schema migrations.
+description: Use when adding audit logs or an entity change history to a Symfony application with damienharper/auditor-bundle 8.x (formerly DoctrineAuditBundle), on top of auditor 5.x and auditor-doctrine-provider 2.x. Covers install, the dh_auditor YAML configuration, entity attributes, the audit viewer and its security (roles), custom user, security and role providers, extra data, blame contexts, console commands, the read-only MCP server for AI assistants, audit table schema migrations and asserting audit entries in application tests.
 ---
 
 # auditor-bundle (Symfony audit logs, 8.x)
@@ -60,6 +60,7 @@ dh_auditor:
     timezone: 'UTC'                                 # timezone of created_at
     user_provider: 'dh_auditor.user_provider'       # service IDs
     security_provider: 'dh_auditor.security_provider'
+    anonymize_ip: false                             # store 192.168.1.0 for 192.168.1.42, whatever the security_provider
     role_checker: 'dh_auditor.role_checker'
     extra_data_provider: ~                          # opt-in, e.g. dh_auditor.extra_data_provider
     providers:
@@ -100,6 +101,7 @@ dh_auditor:
                     days: 30                        # 1..30
                     layout: 'bottom'                # 'bottom' or 'inline'
                     cache: { enabled: true, pool: 'cache.app', ttl: 300 }
+                access_log: false                   # log each viewer / export request (Monolog channel "auditor", info)
             retention:                              # scheduled pruning, disabled unless schedule is set
                 schedule: ~                         # cron expression, e.g. '0 3 * * *'
                 default_max_age: ~                  # ISO 8601 duration for entities without a policy
@@ -184,6 +186,11 @@ Secure it in two layers:
    of the roles. The same check filters the viewer, `/audit/export`, `dh_auditor_last_change()` and the History
    component.
 
+Who read or exported the audit: `viewer.access_log: true` logs one line per viewer / export request (`auditor` channel,
+`info`): route and its parameters, the query parameters the viewer reads (filter values replaced with `***`), status
+code (denials by `access_control` or `view` roles included), user identifier and impersonator, client IP from the
+`security_provider` (anonymized with `anonymize_ip`). It is a Monolog log, not an audit of reads.
+
 Link to the viewer from your pages instead of building route parameters: Twig `dh_auditor_entity_url(post)`,
 `dh_auditor_transaction_url(entry.transactionId)`, `dh_auditor_user_url(entry.userId)` (they return `null` when the
 viewer cannot show the page, or for an anonymous entry; combine with `dh_auditor_is_viewable(post)` for access), or
@@ -220,7 +227,8 @@ https://damienharper.github.io/auditor-docs/auditor-bundle/customization/histori
 
 All three are invokable services referenced by ID in `dh_auditor.yaml`. Defaults: `dh_auditor.user_provider`
 (Symfony token user: `getId()` if present, `getUserIdentifier()`, its class, and the impersonator on switch user),
-`dh_auditor.security_provider` (`[client IP, firewall name]`), `dh_auditor.role_checker`. During a console command
+`dh_auditor.security_provider` (`[client IP, firewall name]`; with `anonymize_ip: true` the IP it returns, from a
+custom provider too, is stored through `IpUtils::anonymize()`), `dh_auditor.role_checker`. During a console command
 (`messenger:consume` included) the user provider is replaced by the console one
 (`DH\AuditorBundle\User\ConsoleUserProviderInterface`, decoratable) and restored when the command ends.
 
@@ -319,7 +327,37 @@ MCP server (opt-in): `dh_auditor.mcp` takes `expose_ip` (false), `expose_usernam
 for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; put it behind a firewall of
 the app, e.g. a stateless `access_token` one). Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/mcp
 
-## 8. Upgrading
+## 8. Assert the audit in application tests
+
+`DH\AuditorBundle\Test\AuditAssertionsTrait`, in a `KernelTestCase` or `WebTestCase` (it reads the reader from
+`static::getContainer()`), reads the audit tables without role checks nor `read_scope`, so no logged-in user is needed:
+
+```php
+use DH\AuditorBundle\Test\AuditAssertionsTrait;
+
+final class RenameUserTest extends KernelTestCase
+{
+    use AuditAssertionsTrait;
+
+    public function testRename(): void
+    {
+        // ... rename user 42 from "John" to "Jane" and flush
+
+        $this->assertAuditCount(1, User::class, 42, 'update');
+        $this->assertAuditFieldChanged(User::class, 42, 'name', 'John', 'Jane');
+        $entries = self::getAuditEntries(User::class, 42); // list<Entry>, most recent first
+    }
+}
+```
+
+- Assert after the flush: entries are written when the transaction commits. With DAMA DoctrineTestBundle (test
+  wrapped in a never-committed transaction) the entries are still seen.
+- Values are compared as stored in the diff: a `#[DiffLabel]` value is `['label' => …, 'value' => …]` (keys in any
+  order), a `#[Mask]` value is masked, a date is a string. A JSON field recorded as a deep diff has no old/new: read it
+  with `getAuditEntries()`.
+- With single table inheritance, only the entries of the given class are read.
+
+## 9. Upgrading
 
 - **From 7.x to 8.x**: follow https://damienharper.github.io/auditor-docs/auditor-bundle/upgrade/v8 in order. Back up
   the audit tables, stop writes, `composer require damienharper/auditor-bundle:^8.0`, then

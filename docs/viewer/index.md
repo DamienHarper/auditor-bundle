@@ -170,7 +170,7 @@ revisions, so that the comparison can be moved along the history.
 | `format`    | `ndjson` (default, recommended for large exports), `json` or `csv`           |
 | `entity`    | Entity to export (`App-Entity-User`); all the entities the user can view when omitted |
 | `id`        | Object ID                                                                    |
-| `from`, `to`| Creation date range (ISO 8601, e.g. `2026-01-01`)                            |
+| `from`, `to`| Creation date range (ISO 8601, e.g. `2026-01-01`), see below                 |
 | `blame_id`  | User ID                                                                      |
 | `anonymize` | `1` to remove the user (ID, name, class, firewall, impersonator) and the IP address |
 
@@ -181,6 +181,15 @@ revisions, so that the comparison can be moved along the history.
 Each entry carries the blame as flat fields: `blame_id`, `blame_user`, `blame_user_fqdn`, `blame_user_firewall`,
 `blame_impersonator_id`, `blame_impersonator` and `blame_impersonator_fqdn` (the user who impersonated the author, if
 any), `ip` and `blame_via`.
+
+`from` and `to` are read in the timezone of the auditor (`timezone` option), in which the entries are stored; a date
+with an offset is converted to it (`2026-01-01T00:00:00+02:00`, written `2026-01-01T00:00:00%2B02:00` in a URL, where
+`+` stands for a space). A `to` date without a time (`2026-12-31`) includes the whole day; a `from` date later than the
+`to` date is refused (400).
+
+The CSV follows RFC 4180: a quote inside a cell is doubled and the backslash is no escape character (read it with
+`fgetcsv($handle, escape: '')`). Cells are written as they are: a value that starts with `=`, `+`, `-` or `@` may be
+taken for a formula by a spreadsheet, so import the file as text.
 
 The export follows the same access rules as the viewer (see [Access Control](#-access-control)): an entity the user
 cannot view is refused, or left out when no entity is given. From the command line, the provider's `audit:export`
@@ -364,6 +373,60 @@ The rule must match the path the viewer is imported at: with `prefix: /admin`, w
 > only when the current user can open it: the entity must be audited and its `view` roles granted.
 > Otherwise it is displayed as plain text. Templates can apply the same rule with the
 > `dh_auditor_is_viewable(entity)` Twig function (an entity object or class name).
+
+### Access Log
+
+The access log tells who read or exported the audit: one line per request of the viewer and of the export, at the
+`info` level, in the `auditor` channel with MonologBundle. It is off by default:
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                access_log: true
+```
+
+`access_log` must be a boolean (an environment variable is refused).
+
+```
+Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
+```
+
+The context holds:
+
+- `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows);
+- `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
+  replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
+  `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited entity. A
+  searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
+- `unknown_params`: the number of the other parameters, whose names are not logged either;
+- `status`: the status code of the response. A request denied by an `access_control` rule or by the `view` roles is
+  logged (`401`, `403`, or the redirection to the login page). For an export, the status is known when the download
+  starts: a `200` does not tell that the stream ended without error. Nothing is logged while auditor is disabled;
+- `user`: the user identifier, null for an anonymous request; `impersonator`: the identifier of the user who
+  impersonates it (`switch_user`), null otherwise;
+- `ip`: the client IP given by the `security_provider`, as in the audit entries: anonymized when
+  [`anonymize_ip`](../configuration/index.md#anonymize_ip) is on.
+
+To keep these lines apart, route the channel to a handler of its own:
+
+```yaml
+# config/packages/monolog.yaml
+monolog:
+    channels: [auditor]
+    handlers:
+        audit_access:
+            type: stream
+            path: '%kernel.logs_dir%/audit_access.log'
+            level: info
+            channels: [auditor]
+```
+
+> [!NOTE]
+> The access log is an application log, written by Monolog: nothing goes to the audit tables, and reads of the audited
+> entities themselves (outside the viewer, or through the `<twig:DhAuditor:History>` component) are not logged.
 
 ## 🔗 URL Format
 
@@ -582,7 +645,8 @@ dh_auditor:
             viewer: false
 ```
 
-Routes are not registered, `/audit` returns 404.
+Routes are not registered, `/audit` returns 404. While auditor itself is disabled (`dh_auditor.enabled: false`, or
+`Configuration::disable()` at runtime), the viewer and the export both return 404.
 
 ---
 

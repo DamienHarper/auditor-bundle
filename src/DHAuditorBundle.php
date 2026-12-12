@@ -45,6 +45,7 @@ use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversComp
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDoctrineListenersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProvidersCompilerPass;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
+use DH\AuditorBundle\Event\ViewerAccessListener;
 use DH\AuditorBundle\Event\ViewerEventSubscriber;
 use DH\AuditorBundle\ExtraData\ExtraDataProvider;
 use DH\AuditorBundle\History\AuthorNameResolverInterface;
@@ -58,6 +59,7 @@ use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
 use DH\AuditorBundle\Retention\RetentionSchedule;
 use DH\AuditorBundle\Routing\RoutingLoader;
+use DH\AuditorBundle\Security\IpAnonymizingSecurityProvider;
 use DH\AuditorBundle\Security\RoleChecker;
 use DH\AuditorBundle\Security\SecurityProvider;
 use DH\AuditorBundle\Twig\Component\History;
@@ -87,6 +89,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
@@ -154,6 +157,9 @@ class DHAuditorBundle extends AbstractBundle
             ->scalarNode('security_provider')
             ->defaultValue('dh_auditor.security_provider')
             ->end()
+            ->booleanNode('anonymize_ip')
+            ->defaultFalse()
+            ->end()
             ->scalarNode('role_checker')
             ->defaultValue('dh_auditor.role_checker')
             ->end()
@@ -199,7 +205,7 @@ class DHAuditorBundle extends AbstractBundle
     }
 
     /**
-     * @param array{enabled: bool, timezone: string, user_provider: string, security_provider: string, role_checker: string, extra_data_provider: ?string, mcp: array<string, mixed>&array{enabled: bool, http: array{enabled: bool, required_role: string}}, providers: array<string, array<string, mixed>>} $config
+     * @param array{enabled: bool, timezone: string, user_provider: string, security_provider: string, anonymize_ip: bool, role_checker: string, extra_data_provider: ?string, mcp: array<string, mixed>&array{enabled: bool, http: array{enabled: bool, required_role: string}}, providers: array<string, array<string, mixed>>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -207,14 +213,23 @@ class DHAuditorBundle extends AbstractBundle
 
         // Auditor core configuration
         $auditorConfig = $config;
-        unset($auditorConfig['providers'], $auditorConfig['mcp']);
+        unset($auditorConfig['providers'], $auditorConfig['anonymize_ip'], $auditorConfig['mcp']);
         $builder->setParameter('dh_auditor.configuration', $auditorConfig);
+
+        // Security provider, built-in or custom, wrapped to anonymize the client IP it returns when "anonymize_ip" is on
+        $securityProvider = new Reference($config['security_provider']);
+        if ($config['anonymize_ip']) {
+            $services->set('dh_auditor.security_provider.ip_anonymizing', IpAnonymizingSecurityProvider::class)
+                ->args([$securityProvider])
+            ;
+            $securityProvider = new Reference('dh_auditor.security_provider.ip_anonymizing');
+        }
 
         // Auditor Configuration service
         $configDefinition = $services->set(Configuration::class)
             ->args(['%dh_auditor.configuration%'])
             ->call('setUserProvider', [new Reference($config['user_provider'])])
-            ->call('setSecurityProvider', [new Reference($config['security_provider'])])
+            ->call('setSecurityProvider', [$securityProvider])
             ->call('setRoleChecker', [new Reference($config['role_checker'])])
         ;
 
@@ -539,6 +554,22 @@ class DHAuditorBundle extends AbstractBundle
         $isViewerEnabled = \is_array($config['viewer']) && ($config['viewer']['enabled'] ?? false);
         $builder->setParameter('dh_auditor.viewer_enabled', $isViewerEnabled);
 
+        // Access log of the viewer and of the export (opt-in), in the "auditor" channel with MonologBundle
+        if ($isViewerEnabled && true === ($config['viewer']['access_log'] ?? false)) {
+            $services->set(ViewerAccessListener::class)
+                ->args([
+                    new Reference(Configuration::class),
+                    new Reference(DoctrineProviderConfiguration::class),
+                    new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    new Reference('security.token_storage', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                ])
+                ->tag('monolog.logger', ['channel' => 'auditor'])
+                // between the RouterListener (32), which sets "_controller", and the firewall (8), which may deny the request
+                ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'method' => 'onRequest', 'priority' => 16])
+                ->tag('kernel.event_listener', ['event' => KernelEvents::RESPONSE, 'method' => 'onResponse'])
+            ;
+        }
+
         // Activity Graph Provider
         $activityGraphProviderRef = null;
         if (\is_array($config['viewer']) && ($config['viewer']['activity_graph']['enabled'] ?? false)) {
@@ -772,6 +803,7 @@ class DHAuditorBundle extends AbstractBundle
         $defaultViewerOptions = [
             'enabled' => false,
             'page_size' => Reader::PAGE_SIZE,
+            'access_log' => false,
             'activity_graph' => $defaultActivityGraphOptions,
         ];
         if (\array_key_exists('viewer', $doctrine)) {
@@ -788,6 +820,11 @@ class DHAuditorBundle extends AbstractBundle
                     || !\is_int($doctrine['viewer']['page_size'])
                 ) {
                     $doctrine['viewer']['page_size'] = Reader::PAGE_SIZE;
+                }
+
+                $doctrine['viewer']['access_log'] ??= false;
+                if (!\is_bool($doctrine['viewer']['access_log'])) {
+                    throw new \InvalidArgumentException(\sprintf('The "viewer.access_log" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['access_log'])));
                 }
 
                 // Normalize activity_graph options

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\Controller;
 
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Helper\UrlHelper;
@@ -90,9 +92,90 @@ final class ExportControllerTest extends WebTestCase
         $lines = array_filter(explode("\n", mb_trim($content)));
         $this->assertGreaterThanOrEqual(2, \count($lines), 'CSV must have at least a header row and one data row');
 
-        $header = str_getcsv(array_values($lines)[0], escape: '\\');
+        $header = str_getcsv(array_values($lines)[0], escape: '');
         $this->assertContains('type', $header, 'CSV header must contain "type"');
         $this->assertContains('object_id', $header, 'CSV header must contain "object_id"');
+    }
+
+    public function testExportCsvFollowsRfc4180(): void
+    {
+        // the JSON of the diffs holds \" sequences: a backslash escape would leave their quotes undoubled
+        $tag = new Tag();
+        $tag->setTitle('say "hi" \\');
+
+        $entityManager = $this->provider->getAuditingServiceForEntity(Tag::class)->getEntityManager();
+        $entityManager->persist($tag);
+        $entityManager->flush();
+
+        $this->client->request('GET', '/audit/export?format=csv&entity='.UrlHelper::namespaceToParam(Tag::class).'&id='.$tag->getId());
+        $content = $this->client->getInternalResponse()->getContent();
+
+        $this->assertStringContainsString('say \""hi\"" \\\\', $content);
+        $lines = array_map(static fn (string $line): array => str_getcsv($line, escape: ''), explode("\n", mb_rtrim($content, "\n")));
+        $this->assertCount(2, $lines);
+        $row = array_combine($lines[0], $lines[1]);
+        $diffs = json_decode((string) $row['diffs'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($diffs);
+        $this->assertSame('say "hi" \\', $diffs['title']['new']);
+    }
+
+    public function testExportDatesAreConvertedToTheTimezoneOfTheAuditor(): void
+    {
+        // the entries are stored in the timezone of the auditor: a date with an offset is converted to it
+        $from = new \DateTimeImmutable('-1 hour')->setTimezone(new \DateTimeZone('Pacific/Kiritimati'))->format(DATE_ATOM);
+        $to = new \DateTimeImmutable('+1 hour')->setTimezone(new \DateTimeZone('Pacific/Pago_Pago'))->format(DATE_ATOM);
+
+        $this->client->request('GET', '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from='.rawurlencode($from).'&to='.rawurlencode($to));
+
+        $this->assertNotEmpty(array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent()))));
+    }
+
+    public function testExportDatesWithoutOffsetAreReadInTheTimezoneOfTheAuditor(): void
+    {
+        $timezone = new \DateTimeZone($this->provider->getAuditor()->getConfiguration()->timezone);
+        $from = new \DateTimeImmutable('-1 hour', $timezone)->format('Y-m-d H:i:s');
+
+        // a default timezone far from the one of the auditor must not move the date
+        $defaultTimezone = date_default_timezone_get();
+        date_default_timezone_set('Pacific/Pago_Pago');
+
+        try {
+            $this->client->request('GET', '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from='.rawurlencode($from));
+        } finally {
+            date_default_timezone_set($defaultTimezone);
+        }
+
+        $this->assertNotEmpty(array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent()))));
+    }
+
+    public function testExportToADateIncludesTheWholeDay(): void
+    {
+        // every entry of the tags in the last second of the day: the SQLite database keeps the microseconds
+        $reader = new Reader($this->provider);
+        $this->provider->getStorageServiceForEntity(Tag::class)->getEntityManager()->getConnection()->executeStatement(
+            \sprintf('UPDATE %s SET created_at = ?', $reader->getEntityAuditTableName(Tag::class)),
+            ['2026-12-31 23:59:59.500000'],
+        );
+        $url = '/audit/export?entity='.UrlHelper::namespaceToParam(Tag::class).'&from=2026-12-31&to=';
+
+        $this->client->request('GET', $url.'2026-12-31');
+        $lines = array_filter(explode("\n", mb_trim($this->client->getInternalResponse()->getContent())));
+        $this->assertCount($reader->createQuery(Tag::class, ['page_size' => null])->count(), $lines);
+        $this->assertNotEmpty($lines);
+
+        // with a time, the date is taken as it is
+        $this->client->request('GET', $url.'2026-12-31T23:59:59');
+        $this->assertSame('', mb_trim($this->client->getInternalResponse()->getContent()));
+    }
+
+    public function testExportRefusesAFromDateLaterThanTheToDate(): void
+    {
+        $this->client->request('GET', '/audit/export?from=2026-02-01&to=2026-01-31');
+        $this->assertResponseStatusCodeSame(400);
+
+        // the same day as both bounds is the whole day
+        $this->client->request('GET', '/audit/export?from=2026-01-31&to=2026-01-31');
+        $this->assertResponseIsSuccessful();
     }
 
     public function testExportWithEntityFilter(): void
@@ -143,6 +226,14 @@ final class ExportControllerTest extends WebTestCase
     {
         $this->client->request('GET', '/audit/export?entity=No-Such-Entity-Class');
         $this->assertSame(404, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testExportReturns404WhenAuditorIsDisabled(): void
+    {
+        $this->provider->getAuditor()->getConfiguration()->disable();
+
+        $this->client->request('GET', '/audit/export?format=csv');
+        $this->assertSame(404, $this->client->getResponse()->getStatusCode(), 'The export follows the viewer: no export while auditor is disabled.');
     }
 
     public function testExportReturns403WhenRoleDenied(): void

@@ -21,8 +21,8 @@
   "require": {
     "php": "^8.4",
     "ext-intl": "*",
-    "damienharper/auditor": "^5.1@dev",
-    "damienharper/auditor-doctrine-provider": "^2.1@dev",
+    "damienharper/auditor": "^5.1",
+    "damienharper/auditor-doctrine-provider": "^2.1",
     "doctrine/doctrine-bundle": "^3.0",
     "doctrine/dbal": "^4.0",
     "doctrine/orm": "^3.2",
@@ -49,6 +49,7 @@
     }
   },
   "require-dev": {
+    "dama/doctrine-test-bundle": "^8.8",
     "damienharper/auditor-mcp": "^1.0@dev",
     "dragonmantank/cron-expression": "^3.4",
     "gedmo/doctrine-extensions": "^3.0",
@@ -64,7 +65,7 @@
     "symfony/messenger": "^8.1",
     "symfony/psr-http-message-bridge": "^8.1",
     "symfony/scheduler": "^8.1",
-    "symfony/ux-twig-component": "^2.30",
+    "symfony/ux-twig-component": "^3.8",
     "symfony/validator": "^8.1",
     "symfony/var-dumper": "^8.1",
     "symfonycasts/tailwind-bundle": "^1.0"

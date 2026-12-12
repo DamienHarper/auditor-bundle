@@ -1,0 +1,6 @@
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                access_log: true

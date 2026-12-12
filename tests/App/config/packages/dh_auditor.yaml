@@ -50,7 +50,9 @@ dh_auditor:
                 - '@doctrine.orm.default_entity_manager'
 
             # Switch to enable/disable the audit viewer
-            viewer: true
+            viewer:
+                enabled: true
+                access_log: true
 
             # Invokable service (callable) that maps audit events to storage services
             storage_mapper: ~

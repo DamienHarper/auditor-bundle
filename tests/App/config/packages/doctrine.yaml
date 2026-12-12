@@ -35,3 +35,21 @@ doctrine:
             audits:
                 connection: audits
                 naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+
+# environment of the tests of AuditAssertionsTrait (tests/Test/): a single table hierarchy and a JSON field
+when@assertions:
+    doctrine:
+        orm:
+            entity_managers:
+                default:
+                    mappings:
+                        SingleTable:
+                            is_bundle: false
+                            type: attribute
+                            dir: '%kernel.project_dir%/../../vendor/damienharper/auditor-doctrine-provider/tests/Provider/Doctrine/Fixtures/Entity/Inheritance/SingleTable'
+                            prefix: 'DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Inheritance\SingleTable'
+                        Assertions:
+                            is_bundle: false
+                            type: attribute
+                            dir: '%kernel.project_dir%/../Fixtures/Assertions'
+                            prefix: 'DH\AuditorBundle\Tests\Fixtures\Assertions'

@@ -1,0 +1,6 @@
+services:
+    app.custom_security_provider:
+        class: DH\AuditorBundle\Tests\Fixtures\Security\CustomSecurityProvider
+
+dh_auditor:
+    security_provider: 'app.custom_security_provider'

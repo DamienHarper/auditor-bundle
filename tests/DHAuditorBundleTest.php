@@ -19,6 +19,7 @@ use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\DHAuditorBundle;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
+use DH\AuditorBundle\Event\ViewerAccessListener;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Tests\Fixtures\Provider\StubProviderA;
 use DH\AuditorBundle\Tests\Fixtures\User\CustomUserProvider;
@@ -31,6 +32,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\LazyCommand;
 use Symfony\Component\Console\ConsoleEvents;
@@ -41,6 +43,9 @@ use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
@@ -337,6 +342,55 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertSame('a-mask-secret-of-at-least-32-bytes', $configuration->getMaskSecret(), '"mask_secret" is passed to the DoctrineProvider configuration.');
     }
 
+    public function testTheClientIpIsKeptByDefault(): void
+    {
+        $this->assertSame('192.168.1.42', $this->clientIpOfTheSecurityProvider([]));
+    }
+
+    public function testAnonymizeIpIsPassedToTheSecurityProvider(): void
+    {
+        $this->assertSame('192.168.1.0', $this->clientIpOfTheSecurityProvider([__DIR__.'/Fixtures/Resources/config/anonymize_ip.yaml']));
+    }
+
+    public function testAnonymizeIpAppliesToACustomSecurityProvider(): void
+    {
+        $this->assertSame('192.168.1.0', $this->clientIpOfTheSecurityProvider([
+            __DIR__.'/Fixtures/Resources/config/custom_security_provider.yaml',
+            __DIR__.'/Fixtures/Resources/config/anonymize_ip.yaml',
+        ]));
+    }
+
+    public function testTheViewerAccessLogIsOffByDefault(): void
+    {
+        $this->assertSame([], $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer.yaml']));
+
+        $configuration = self::getContainer()->getParameter('dh_auditor.provider.doctrine.configuration');
+        $this->assertIsArray($configuration);
+        $this->assertIsArray($configuration['viewer']);
+        $this->assertFalse($configuration['viewer']['access_log'], '"access_log" is normalized to false.');
+    }
+
+    public function testTheViewerAccessLogListensToTheRequestAndTheResponse(): void
+    {
+        $this->assertSame(
+            [KernelEvents::REQUEST => 'onRequest', KernelEvents::RESPONSE => 'onResponse'],
+            $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/access_log.yaml']),
+        );
+    }
+
+    public function testTheViewerAccessLogMustBeABoolean(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The "viewer.access_log" option of the doctrine provider must be a boolean, string given.');
+
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/access_log_not_boolean.yaml']);
+    }
+
+    public function testTheViewerAccessLogNeedsTheViewer(): void
+    {
+        $this->assertSame([], $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/access_log_without_viewer.yaml']));
+    }
+
     #[\Override]
     protected static function getKernelClass(): string
     {
@@ -354,5 +408,78 @@ final class DHAuditorBundleTest extends KernelTestCase
         $kernel->handleOptions($options);
 
         return $kernel;
+    }
+
+    /**
+     * Client IP that the security provider set on the auditor configuration of a kernel booted with $configs gives for
+     * a request from 192.168.1.42.
+     *
+     * @param list<string> $configs
+     */
+    private function clientIpOfTheSecurityProvider(array $configs): ?string
+    {
+        self::bootKernel(['config' => static function (TestKernel $kernel) use ($configs): void {
+            $kernel->setClearCacheAfterShutdown(false);
+            $kernel->addTestBundle(DoctrineBundle::class);
+            $kernel->addTestBundle(SecurityBundle::class);
+            $kernel->addTestBundle(TwigBundle::class);
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/dh_auditor.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/doctrine.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/security.yaml');
+            foreach ($configs as $config) {
+                $kernel->addTestConfig($config);
+            }
+        }]);
+
+        $requestStack = self::getContainer()->get('request_stack');
+        Assert::assertInstanceOf(RequestStack::class, $requestStack);
+        $requestStack->push(Request::create('/', server: ['REMOTE_ADDR' => '192.168.1.42']));
+
+        $configuration = self::getContainer()->get(AuditorConfiguration::class);
+        Assert::assertInstanceOf(AuditorConfiguration::class, $configuration);
+        $securityProvider = $configuration->getSecurityProvider();
+        Assert::assertIsCallable($securityProvider);
+        $security = $securityProvider();
+        Assert::assertIsArray($security);
+
+        return $security[0];
+    }
+
+    /**
+     * Methods of ViewerAccessListener that listen to the kernel events, by event, in a kernel booted with $configs.
+     *
+     * @param list<string> $configs
+     *
+     * @return array<string, string>
+     */
+    private function viewerAccessListenersOfAKernelBootedWith(array $configs): array
+    {
+        self::bootKernel(['config' => static function (TestKernel $kernel) use ($configs): void {
+            $kernel->setClearCacheAfterShutdown(false);
+            $kernel->addTestBundle(DoctrineBundle::class);
+            $kernel->addTestBundle(SecurityBundle::class);
+            $kernel->addTestBundle(TwigBundle::class);
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/dh_auditor.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/doctrine.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/security.yaml');
+            foreach ($configs as $config) {
+                $kernel->addTestConfig($config);
+            }
+        }]);
+
+        $dispatcher = self::getContainer()->get('event_dispatcher');
+        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+
+        $methods = [];
+        foreach ([KernelEvents::REQUEST, KernelEvents::RESPONSE] as $event) {
+            foreach ($dispatcher->getListeners($event) as $listener) {
+                if (\is_array($listener) && $listener[0] instanceof ViewerAccessListener) {
+                    \assert(\is_string($listener[1]));
+                    $methods[$event] = $listener[1];
+                }
+            }
+        }
+
+        return $methods;
     }
 }

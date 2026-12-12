@@ -1,0 +1,133 @@
+[
+  {
+    "type": "doc",
+    "id": "index",
+    "label": "Introduction"
+  },
+  {
+    "type": "category",
+    "label": "Getting started",
+    "items": [
+      "getting-started/installation",
+      "getting-started/quick-start"
+    ]
+  },
+  {
+    "type": "category",
+    "label": "Guides",
+    "items": [
+      {
+        "type": "doc",
+        "id": "configuration/attributes",
+        "label": "Auditing entities"
+      },
+      {
+        "type": "doc",
+        "id": "configuration/storage",
+        "label": "Storage"
+      },
+      {
+        "type": "doc",
+        "id": "customization/histories",
+        "label": "Histories"
+      },
+      {
+        "type": "doc",
+        "id": "customization/index",
+        "label": "Customization"
+      },
+      {
+        "type": "doc",
+        "id": "customization/user-provider",
+        "label": "User provider"
+      },
+      {
+        "type": "doc",
+        "id": "customization/security-provider",
+        "label": "Security provider"
+      },
+      {
+        "type": "doc",
+        "id": "customization/role-checker",
+        "label": "Role checker"
+      },
+      {
+        "type": "doc",
+        "id": "customization/extra-data",
+        "label": "Extra data"
+      },
+      {
+        "type": "doc",
+        "id": "customization/blame-context",
+        "label": "Blame context"
+      },
+      {
+        "type": "doc",
+        "id": "customization/diff-label-resolvers",
+        "label": "Diff labels"
+      },
+      {
+        "type": "doc",
+        "id": "customization/custom-provider",
+        "label": "Custom provider"
+      },
+      {
+        "type": "doc",
+        "id": "testing",
+        "label": "Testing"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "Maintenance",
+    "items": [
+      "maintenance/retention",
+      "maintenance/snapshots",
+      "maintenance/export"
+    ]
+  },
+  {
+    "type": "doc",
+    "id": "viewer/index",
+    "label": "Viewer"
+  },
+  {
+    "type": "doc",
+    "id": "mcp/index",
+    "label": "MCP server"
+  },
+  {
+    "type": "category",
+    "label": "Reference",
+    "items": [
+      {
+        "type": "doc",
+        "id": "configuration/index",
+        "label": "Configuration"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "Upgrade",
+    "items": [
+      {
+        "type": "doc",
+        "id": "upgrade/index",
+        "label": "Overview"
+      },
+      {
+        "type": "doc",
+        "id": "upgrade/v8",
+        "label": "To 8.0"
+      },
+      {
+        "type": "doc",
+        "id": "upgrade/v7",
+        "label": "To 7.0"
+      }
+    ]
+  },
+  "contributing"
+]

@@ -24,6 +24,8 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 🌐 **Built-in viewer** - Web interface at `/audit` telling each action as a readable phrase, compare revisions, link to it from your pages
 - 📜 **Histories across entities** - The history of a business object and of the entities attached to it, in the viewer or in your own pages (`<twig:DhAuditor:History>`)
 - 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`)
+- 🕵️ **Access log** - Tell who read or exported the audit: one Monolog line per viewer or export request, without filter values (opt-in `viewer.access_log`)
+- 🛡️ **IP anonymization** - Record anonymized client IPs (`anonymize_ip`)
 - 🤖 **MCP server** - Let AI assistants read the audit log, read-only, over stdio (`audit:mcp`) or HTTP
 - 🧭 **Blame contexts** - Record how a change was made (console command, Messenger message, import…)
 - 🗑️ **Scheduled retention** - Prune old audit entries with Symfony Scheduler
@@ -31,6 +33,7 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 🌍 **Internationalization** - Translations for 9 languages
 - ⚙️ **YAML configuration** - Simple configuration via `dh_auditor.yaml`
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via event listeners
+- 🧪 **Test assertions** - Assert in your application tests what the audit recorded (`AuditAssertionsTrait`)
 
 ## 🏗️ Architecture Overview
 
@@ -79,6 +82,7 @@ flowchart TB
 | ConsoleUserProvider | (internal)                     | Tracks console command as user        |
 | ViewerController    | (internal)                     | Web UI for audit logs                 |
 | RoutingLoader       | (internal)                     | Loads viewer routes                   |
+| ViewerAccessListener | (internal)                    | Access log of the viewer (opt-in)     |
 
 ## 📋 Version Compatibility
 
@@ -91,10 +95,13 @@ flowchart TB
 ## 🚀 Quick Links
 
 - 📥 [Installation Guide](getting-started/installation.md)
+- 🚀 [Quick Start](getting-started/quick-start.md)
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
 - 👁️ [Audit Viewer](viewer/index.md)
 - 🤖 [MCP Server](mcp/index.md)
+- 🧹 [Retention](maintenance/retention.md), [Snapshots](maintenance/snapshots.md) and [Export](maintenance/export.md)
+- 🧪 [Testing](testing.md)
 - ⬆️ [Upgrade Guides](upgrade/index.md)
 
 ## 🔗 Related Projects

@@ -77,9 +77,9 @@ work from a worktree (`make -C .claude/worktrees/<name> tests`).
 
 `DHAuditorBundle` (`src/DHAuditorBundle.php`) extends `AbstractBundle`: the `dh_auditor` configuration tree is in `configure()` and the service wiring in `loadExtension()` — there is no `DependencyInjection/Configuration.php` nor Extension class.
 
-- Root keys: `enabled`, `timezone`, `user_provider`, `security_provider`, `role_checker`, `extra_data_provider`, `mcp`, `providers`.
+- Root keys: `enabled`, `timezone`, `user_provider`, `security_provider`, `anonymize_ip` (wraps the configured security provider, built-in or custom, in `IpAnonymizingSecurityProvider`), `role_checker`, `extra_data_provider`, `mcp`, `providers`.
 - `mcp` (off by default, needs `damienharper/auditor-mcp`): `default_limit`, `max_limit`, `max_diff_entries`, `max_value_length`, `expose_ip`, `expose_username`, `expose_extra_data`, `redacted_fields`, `http` (`required_role`; needs `symfony/psr-http-message-bridge` and `nyholm/psr7`). Wired in `loadMcp()`: `AuditTools` on the Doctrine `Reader`, `PhraserHistoryDescriber`, `audit:mcp`, `McpController`.
-- `providers.doctrine`: `table_prefix`, `table_suffix`, `ignored_columns`, `ignored_columns_resolver` / `root_resolver` / `entity_label_resolver` / `read_scope` (service IDs set by method calls, see `CALLABLE_SERVICE_OPTIONS`), `entities` (with `roles.view`, `retention` and `roots`), `storage_services`, `auditing_services`, `viewer` (off by default; `page_size`, `activity_graph`), `retention` (`schedule`, `default_max_age`), `storage_mapper`, `mask_secret` (passed through to the provider, keys `#[Mask(strategy: MaskStrategy::KeyedHash)]`).
+- `providers.doctrine`: `table_prefix`, `table_suffix`, `ignored_columns`, `ignored_columns_resolver` / `root_resolver` / `entity_label_resolver` / `read_scope` (service IDs set by method calls, see `CALLABLE_SERVICE_OPTIONS`), `entities` (with `roles.view`, `retention` and `roots`), `storage_services`, `auditing_services`, `viewer` (off by default; `page_size`, `activity_graph`, `access_log`), `retention` (`schedule`, `default_max_age`), `storage_mapper`, `mask_secret` (passed through to the provider, keys `#[Mask(strategy: MaskStrategy::KeyedHash)]`).
 - The `DoctrineProvider` service is tagged `dh_auditor.provider` and aliased `dh_auditor.provider.doctrine`.
 
 Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompilerPass` adds the auditor DBAL middleware to each auditing connection, `RegisterDoctrineListenersCompilerPass` declares the provider's `DoctrineSubscriber` as a lazy Doctrine listener of those connections (the provider then attaches no listener itself, so flushes made before anything builds it are audited; when an auditing entity manager does not use its DoctrineBundle connection's event manager, the pass logs it and leaves the runtime attachment), `RegisterProvidersCompilerPass` registers the providers on `Auditor`, `RegisterDiffLabelResolversCompilerPass` collects the `DiffLabelResolverInterface` services (service ID = FQCN), `RegisterChangeDescribersCompilerPass` gives `HistoryPhraser` a locator of the `#[AsChangeDescriber]` services.
@@ -91,15 +91,17 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `ViewerController` | `src/Controller/ViewerController.php` | `/audit` overview, object history (entity stream with id), entity stream, action (transaction route), user actions, revisions, compare |
 | `ExportController` | `src/Controller/ExportController.php` | `/audit/export`, streamed ndjson / json / csv |
 | `RoutingLoader` | `src/Routing/RoutingLoader.php` | Loader of type `auditor`; routes only exist when the viewer is enabled, export first |
-| `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer when auditor or the viewer is disabled |
+| `ViewerEventSubscriber` | `src/Event/ViewerEventSubscriber.php` | 404 on the viewer and the export when auditor or the viewer is disabled |
+| `ViewerAccessListener` | `src/Event/ViewerAccessListener.php` | Opt-in access log (`viewer.access_log`): request marked at `kernel.request` before the firewall (so `access_control` denials are logged), one line at `kernel.response` with the status (`auditor` channel, `info`); only known query parameters, closed-set values only; impersonator; IP from the security provider. The test app enables it and logs to `Tests\App\Logger\MemoryLogger` (service `logger`); its `access_control` denies `/audit` to `10.9.9.9` |
 | `ConsoleEventSubscriber` | `src/Event/ConsoleEventSubscriber.php` | Console user provider during commands |
 | `UserProvider`, `ConsoleUserProvider` | `src/User/` | Blame user with its class; the impersonator (switch user) apart |
-| `SecurityProvider`, `RoleChecker` | `src/Security/` | Client IP and firewall; per-entity `roles.view` checks |
+| `SecurityProvider`, `IpAnonymizingSecurityProvider`, `RoleChecker` | `src/Security/` | Client IP and firewall (anonymized with `anonymize_ip`); per-entity `roles.view` checks |
 | `ExtraDataProvider` | `src/ExtraData/ExtraDataProvider.php` | Opt-in `extra_data` (route name only) |
 | `PruneAuditLogsHandler`, `RetentionSchedule` | `src/Retention/` | Scheduled pruning through Messenger and Scheduler |
 | `ActivityGraphProvider`, `RevisionComparator` | `src/Viewer/` | Activity graph and counts (cached), revision compare |
 | `ObjectHistory`, `Overview`, `HistoryFilters`, `ActionNavigator`, `ObjectExistence`, `WordDiff` | `src/Viewer/` | Data of the viewer pages: object history by cursor and its filters, recent activity and action counts, previous / next action, "(deleted)" marker, word diff |
 | `HistoryRows` | `src/Viewer/` | Rows of a list of actions (phrase, context, "(deleted)" priming), shared by the viewer and the component |
+| `AuditAssertionsTrait` | `src/Test/` | Assertions on the audit entries for the tests of the applications (`getAuditEntries()`, `assertAuditCount()`, `assertAuditFieldChanged()`), read without role checks nor `read_scope`, of the given class only with single table inheritance; `KernelTestCase` |
 | Twig extensions | `src/Twig/` | `time_ago`, `dh_auditor_is_viewable()`, `dh_auditor_is_diff_leaf()`, `dh_auditor_last_change(s)()`, `dh_auditor_field_label()`, `\|dh_auditor_phrase`, `\|dh_auditor_phrase_text`, `\|dh_auditor_shorten`, `\|dh_auditor_author`, `dh_auditor_object_url()`, `dh_auditor_context()`, `dh_auditor_entity_name()`, `dh_auditor_is_deleted()`, `dh_auditor_history_item()`, `dh_auditor_word_diff()`, `dh_auditor_entity_url()`, `dh_auditor_transaction_url()` (`root:` option), `dh_auditor_user_url()` (null when the viewer is unavailable), `dh_auditor_user_class()` |
 | `History` (`<twig:DhAuditor:History>`) | `src/Twig/Component/` | History of an object in the pages of the host app, on `RootQuery`, one page per "older" link (cursor in the query string of the main request); registered only when `symfony/ux-twig-component` is installed |
 | `HistoryElementInterface`, `SortKey` | `src/History/` | Elements of the host app mixed with the actions of the component, by a sort key comparable with `Entry::getSortKey()` |
@@ -120,7 +122,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 
 ### Test structure
 - `tests/` mirrors `src/`; the test application is in `tests/App/` (MicroKernel, `KERNEL_CLASS=DH\AuditorBundle\Tests\App\Kernel`), config fixtures in `tests/Fixtures/Resources/config/`.
-- `tests/bootstrap.php` clears the test app cache (`cache:clear --no-warmup`) before every run.
+- `tests/bootstrap.php` clears the test app cache (`cache:clear --no-warmup`) of the `test` and `assertions` environments (`BOOTSTRAP_CLEAR_CACHE_ENV` in `phpunit.xml`) before every run.
 - Unit tests extend `TestCase`, container tests `KernelTestCase`, HTTP tests `WebTestCase` (`self::createClient()`, `$client->loginUser(new InMemoryUser(…))`), compiler-pass tests `AbstractCompilerPassTestCase`; bundle configuration tests boot a Nyholm `TestKernel`.
 - Every test class: `/** @internal */`, `#[Small]`, `final`, assertions through `$this->assert…()`. `createStub()` by default; `createMock()` only in a test that sets an `expects()`.
 
@@ -128,6 +130,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 - `DH\Auditor\Tests\` is autoloaded from `vendor/damienharper/auditor-doctrine-provider/tests`: the audited entities are the provider's Blog fixtures (Author, Post, Comment, Tag) and tests reuse its schema traits (`BlogSchemaSetupTrait`, `DefaultSchemaSetupTrait`).
 - A test that overrides `setUp()` while using a schema trait must replay the trait steps itself (provider from the container, then `configureEntities()`, `setupEntitySchemas()`, `setupAuditSchemas()`): `parent::setUp()` does not run the trait's `setUp()`.
 - Tests always run on SQLite files under `tests/App/var/` (`tests/App/config/packages/doctrine.yaml`): platform-specific behaviour is tested in the provider.
+- The `assertions` environment of the test app (`bundles.php`, `when@assertions` in `doctrine.yaml`), booted with `self::bootKernel(['environment' => 'assertions'])` by `tests/Test/`, registers `DAMADoctrineTestBundle` (static connections off unless a test turns them on with `StaticDriver`) and maps the provider's `Inheritance/SingleTable` fixtures and `tests/Fixtures/Assertions/`.
 
 ### `Entry` model
 `$entry->type` is a plain string, `$entry->extraData` is already decoded, `$entry->blame` is the decoded blame array with the `username`, `userFqdn`, `userFirewall`, `ip`, `impersonator` and `via` shortcuts (schema v2). See the core `CLAUDE.md` for details.
@@ -135,6 +138,6 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 ## Tooling details
 
 - **php-cs-fixer**, **phpstan**, and **rector** each have their own isolated Composer project under `tools/`. Never run them directly via `vendor/bin/` — use the `composer` scripts or the `tools/` paths (`php tools/phpstan/vendor/bin/phpstan …`).
-- PHPStan runs at level max on `src/` only (tests are not analysed); current suppressions are tracked in `phpstan.neon`.
+- PHPStan runs at level max on `src/` and `tests/Test/` (the other tests are not analysed; `tests/Test/` covers `AuditAssertionsTrait`, which `src/` does not use); current suppressions are tracked in `phpstan.neon`.
 - `rector.php` covers `src/` and `tests/`. Keep the first `__invoke()` parameter of `PruneAuditLogsHandler`: Messenger resolves the message from it.
 - The Docker targets delete `composer.lock` and reinstall on every run.
