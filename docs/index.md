@@ -26,6 +26,7 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`)
 - 🕵️ **Access log** - Tell who read or exported the audit: one Monolog line per viewer or export request, without filter values (opt-in `viewer.access_log`)
 - 🛡️ **IP anonymization** - Record anonymized client IPs (`anonymize_ip`)
+- 🤖 **MCP server** - Let AI assistants read the audit log, read-only, over stdio (`audit:mcp`) or HTTP
 - 🧭 **Blame contexts** - Record how a change was made (console command, Messenger message, import…)
 - 🗑️ **Scheduled retention** - Prune old audit entries with Symfony Scheduler
 - 🖥️ **Console support** - Tracks changes made via console commands
@@ -98,6 +99,7 @@ flowchart TB
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
 - 👁️ [Audit Viewer](viewer/index.md)
+- 🤖 [MCP Server](mcp/index.md)
 - 🧹 [Retention](maintenance/retention.md), [Snapshots](maintenance/snapshots.md) and [Export](maintenance/export.md)
 - 🧪 [Testing](testing.md)
 - ⬆️ [Upgrade Guides](upgrade/index.md)

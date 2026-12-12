@@ -1,6 +1,6 @@
 ---
 name: auditor-bundle
-description: Use when adding audit logs or an entity change history to a Symfony application with damienharper/auditor-bundle 8.x (formerly DoctrineAuditBundle), on top of auditor 5.x and auditor-doctrine-provider 2.x. Covers install, the dh_auditor YAML configuration, entity attributes, the audit viewer and its security (roles), custom user, security and role providers, extra data, blame contexts, console commands, audit table schema migrations and asserting audit entries in application tests.
+description: Use when adding audit logs or an entity change history to a Symfony application with damienharper/auditor-bundle 8.x (formerly DoctrineAuditBundle), on top of auditor 5.x and auditor-doctrine-provider 2.x. Covers install, the dh_auditor YAML configuration, entity attributes, the audit viewer and its security (roles), custom user, security and role providers, extra data, blame contexts, console commands, the read-only MCP server for AI assistants, audit table schema migrations and asserting audit entries in application tests.
 ---
 
 # auditor-bundle (Symfony audit logs, 8.x)
@@ -320,6 +320,12 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 | `audit:snapshot` | Write a snapshot `insert` entry for existing rows when auditing is added to a populated database (`entities` argument or `--all`, `--batch-size`, `--dry-run`; skips entities that already have a history unless `--force`) |
 | `audit:roots:rebuild` | Rebuild the audit root index after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`); run `audit:schema:update --force` first (it creates the `audit_root` table) |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
+| `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<identifier>`: reads as that user; without it, only entities with no `view` role). Needs `dh_auditor.mcp: true` and `damienharper/auditor-mcp` |
+
+MCP server (opt-in): `dh_auditor.mcp` takes `expose_ip` (false), `expose_username` (true), `expose_extra_data` (false),
+`redacted_fields` (`email` or `App\Entity\User::phone`; not searchable by value), `value_search` (true), page limits,
+and `http: {enabled: true, required_role: ...}` for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; put it behind a firewall of
+the app, e.g. a stateless `access_token` one). Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/mcp
 
 ## 8. Assert the audit in application tests
 

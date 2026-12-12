@@ -1,0 +1,5 @@
+dh_auditor:
+    mcp:
+        enabled: true
+        http:
+            required_role: 'ROLE_AUDIT'

@@ -50,9 +50,11 @@
   },
   "require-dev": {
     "dama/doctrine-test-bundle": "^8.8",
+    "damienharper/auditor-mcp": "^1.0@dev",
     "dragonmantank/cron-expression": "^3.4",
     "gedmo/doctrine-extensions": "^3.0",
     "matthiasnoback/symfony-dependency-injection-test": "^6.0",
+    "nyholm/psr7": "^1.8",
     "nyholm/symfony-bundle-test": "^3.0",
     "phpbench/phpbench": "^1.4",
     "phpunit/phpunit": "^13.4",
@@ -61,6 +63,7 @@
     "symfony/css-selector": "^8.1",
     "symfony/framework-bundle": "^8.1",
     "symfony/messenger": "^8.1",
+    "symfony/psr-http-message-bridge": "^8.1",
     "symfony/scheduler": "^8.1",
     "symfony/ux-twig-component": "^3.8",
     "symfony/validator": "^8.1",
@@ -108,7 +111,9 @@
     "symfony/cache": "Required for activity graph caching in the audit viewer",
     "symfony/scheduler": "Required for scheduled audit logs pruning (providers.doctrine.retention.schedule)",
     "dragonmantank/cron-expression": "Required for scheduled audit logs pruning (cron expressions)",
-    "symfony/ux-twig-component": "Required for the <twig:DhAuditor:History> component in the host application"
+    "symfony/ux-twig-component": "Required for the <twig:DhAuditor:History> component in the host application",
+    "damienharper/auditor-mcp": "Required for the read-only MCP server of the audit log (dh_auditor.mcp: audit:mcp command, HTTP endpoint)",
+    "symfony/psr-http-message-bridge": "Required, with nyholm/psr7, for the HTTP endpoint of the MCP server (dh_auditor.mcp.http)"
   },
   "extra": {
     "branch-alias": {
