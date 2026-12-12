@@ -27,7 +27,7 @@ bin/console audit:export --format=ndjson --anonymize > audits.ndjson   # every e
 
 The command takes the same filters as the endpoint. See the [reference of the command](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/commands#-auditexport).
 
-## 🧾 What an exported entry holds
+## 📄 What an exported entry holds
 
 Each entry is the flat form of an [audit entry](https://damienharper.github.io/auditor-docs/auditor/concepts/entries)
 (`Entry::toArray()`): its type, object, transaction, diffs and extra data as JSON, its date, and the blame as flat
