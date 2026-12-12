@@ -1,0 +1,25 @@
+name: Publish the docs
+
+# On a release tag, asks auditor-docs to publish the site: it reads the docs/ folder of the highest tag of each major
+# (its publish.yml workflow; it also checks for new tags every hour).
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the publication of auditor-docs
+        env:
+          GH_TOKEN: ${{ secrets.AUDITOR_DOCS_PAT }}
+          PACKAGE: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh api repos/DamienHarper/auditor-docs/dispatches \
+            -f event_type=docs-release \
+            -f "client_payload[package]=$PACKAGE" \
+            -f "client_payload[tag]=$TAG"
