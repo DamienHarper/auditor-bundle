@@ -315,6 +315,8 @@ class User
 `MaskStrategy::KeyedHash` needs the `mask_secret` option of the doctrine provider (see
 [Configuration](index.md#mask_secret)): equal values give equal hashes, so the entries of one value can be found
 without storing it. A masked field gets no `#[DiffLabel]` label. An identifier or a collection cannot be masked.
+[Masking sensitive fields](https://damienharper.github.io/auditor-docs/auditor/concepts/masking) explains the
+strategies, the secret and what a mask does not cover.
 
 > [!WARNING]
 > Only the values of the field in the diffs are masked: the label of the entity (its `__toString()` or the
