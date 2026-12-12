@@ -161,6 +161,7 @@ The bundle registers these services automatically:
 
 ## 🚀 Next Steps
 
+- 🚀 [Quick Start](quick-start.md) - First audited entity, step by step
 - ⚙️ [Configuration Reference](../configuration/index.md) - All configuration options
 - 👁️ [Audit Viewer](../viewer/index.md) - Using the web interface
 - 🔧 [Customization](../customization/index.md) - Custom providers

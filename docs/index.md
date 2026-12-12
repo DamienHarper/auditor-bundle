@@ -94,9 +94,11 @@ flowchart TB
 ## 🚀 Quick Links
 
 - 📥 [Installation Guide](getting-started/installation.md)
+- 🚀 [Quick Start](getting-started/quick-start.md)
 - ⚙️ [Configuration Reference](configuration/index.md)
 - 🔧 [Customization](customization/index.md)
 - 👁️ [Audit Viewer](viewer/index.md)
+- 🧹 [Retention](maintenance/retention.md), [Snapshots](maintenance/snapshots.md) and [Export](maintenance/export.md)
 - 🧪 [Testing](testing.md)
 - ⬆️ [Upgrade Guides](upgrade/index.md)
 
