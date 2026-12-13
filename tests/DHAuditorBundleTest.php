@@ -342,6 +342,44 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertSame('a-mask-secret-of-at-least-32-bytes', $configuration->getMaskSecret(), '"mask_secret" is passed to the DoctrineProvider configuration.');
     }
 
+    public function testBatchSizeIsAutoByDefault(): void
+    {
+        self::bootKernel(['config' => static function (TestKernel $kernel): void {
+            $kernel->setClearCacheAfterShutdown(false);
+            $kernel->addTestBundle(DoctrineBundle::class);
+            $kernel->addTestBundle(SecurityBundle::class);
+            $kernel->addTestBundle(TwigBundle::class);
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/dh_auditor.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/doctrine.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/security.yaml');
+        }]);
+
+        $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+        Assert::assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+
+        $this->assertTrue($configuration->isBatchSizeAuto());
+    }
+
+    public function testBatchSizeIsPassedToTheDoctrineProvider(): void
+    {
+        self::bootKernel(['config' => static function (TestKernel $kernel): void {
+            $kernel->setClearCacheAfterShutdown(false);
+            $kernel->addTestBundle(DoctrineBundle::class);
+            $kernel->addTestBundle(SecurityBundle::class);
+            $kernel->addTestBundle(TwigBundle::class);
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/dh_auditor.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/batch_size.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/doctrine.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/security.yaml');
+        }]);
+
+        $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+        Assert::assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+
+        $this->assertFalse($configuration->isBatchSizeAuto(), '"batch_size" is passed to the DoctrineProvider configuration.');
+        $this->assertSame(0, $configuration->getBatchSize());
+    }
+
     public function testTheClientIpIsKeptByDefault(): void
     {
         $this->assertSame('192.168.1.42', $this->clientIpOfTheSecurityProvider([]));

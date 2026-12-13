@@ -40,7 +40,7 @@ dh_auditor:
             storage_mapper: ~
             utf8_convert: false             # Re-enable legacy UTF-8 conversion (opt-in)
             full_snapshot_on_remove: false  # Record every audited field of removed entities (opt-in)
-            batch_size: 0                   # Multi-row INSERTs for audit entries (0: one INSERT per entry)
+            batch_size: auto                # Multi-row INSERTs for audit entries ('auto', 0: one INSERT per entry, or a size)
             compression: false              # Compress diffs/extra_data columns (MariaDB only)
             mask_secret: ~                  # Secret of the #[Mask(strategy: MaskStrategy::KeyedHash)] fields (32 bytes min.)
             skip_disabled_entities: false   # No audit table for entities disabled by their configuration
@@ -413,29 +413,30 @@ dh_auditor:
 
 ### batch_size
 
-| Type          | Default | Description                                                      |
-|---------------|---------|------------------------------------------------------------------|
-| `int` (≥ 0)   | `0`     | Write the audit entries of a transaction with multi-row `INSERT`s |
+| Type                     | Default  | Description                                                      |
+|--------------------------|----------|------------------------------------------------------------------|
+| `'auto'` or `int` (≥ 0)  | `'auto'` | Write the audit entries of a transaction with multi-row `INSERT`s |
 
-With `0`, each audit entry is written with its own `INSERT`. A positive value buffers the audit entries of the
-database transaction being committed and writes them with multi-row `INSERT`s, right before the `COMMIT` or as soon as
-`batch_size` entries are buffered: flushes of many entities are faster. Values between `100` and `1000` are a good
-start; the `LifecycleEvent` payload of a buffered entry has no `id`. See the provider's [Batch INSERT](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/configuration#-batch-insert)
+With `auto`, the audit entries of the database transaction being committed are buffered and written by 500 with
+multi-row `INSERT`s, right before the `COMMIT`, unless something could read the `id` of an entry: a `LifecycleEvent`
+listener that runs after the auditor's subscriber (priority below `AuditEventSubscriber::PRIORITY`), or a storage
+provider registered after the Doctrine one. They are then written one `INSERT` each, as with `0`. A positive value
+buffers by that number, whatever reads the entries; the `LifecycleEvent` payload of a buffered entry has no `id`. See
+the provider's [Batch INSERT](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/configuration#-batch-insert)
 documentation for the trade-offs.
 
 ```yaml
 dh_auditor:
     providers:
         doctrine:
-            batch_size: 500
+            batch_size: 0      # one INSERT per audit entry, always
 ```
 
 > [!TIP]
-> The default stays `0` only because a buffered entry has no `id` in its `LifecycleEvent` payload. If no listener of
-> your application reads `$payload['id']`, `batch_size: 500` makes flushes of hundreds of entities 10 to 18 % faster
-> on SQLite, 19 to 51 % on MySQL and 44 to 67 % on PostgreSQL (see the provider's
+> Buffering makes flushes of hundreds of entities 10 to 18 % faster on SQLite, 19 to 51 % on MySQL and 44 to 67 % on
+> PostgreSQL (see the provider's
 > [Performance](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/performance)
-> page).
+> page). Until 8.1 (provider 2.1), the default was `0`.
 
 ### compression
 

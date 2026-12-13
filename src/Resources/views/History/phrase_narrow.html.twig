@@ -1,0 +1,7 @@
+{#- A phrase whose last fragments give way to their summary ("and 4 other changes") below the sm breakpoint: rendered
+    by |dh_auditor_phrase_narrow, once for every width. Variables: head, rest, summary ({parts}). -#}
+{{- include('@DHAuditor/History/phrase.html.twig', {phrase: head}, with_context = false) -}}
+<span class="dh:hidden dh:sm:inline">{{- include('@DHAuditor/History/phrase.html.twig', {phrase: rest}, with_context = false) -}}</span>
+{{- '' -}}
+<span class="dh:sm:hidden">{{- include('@DHAuditor/History/phrase.html.twig', {phrase: summary}, with_context = false) -}}</span>
+{{- '' -}}

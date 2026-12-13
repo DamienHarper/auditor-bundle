@@ -55,9 +55,20 @@ final readonly class Phrase implements \Stringable
      */
     public function getParts(): array
     {
+        return $this->getPartsOf(0);
+    }
+
+    /**
+     * The parts of $length fragments from $offset (all the following ones when null), each one after the separator
+     * that precedes it in the whole phrase: the parts of consecutive slices, put end to end, are those of getParts().
+     *
+     * @return list<PhrasePart>
+     */
+    public function getPartsOf(int $offset, ?int $length = null): array
+    {
         $parts = [];
         $last = \count($this->fragments) - 1;
-        foreach ($this->fragments as $index => $fragment) {
+        foreach (\array_slice($this->fragments, $offset, $length, true) as $index => $fragment) {
             if ($index > 0) {
                 $parts[] = new TextPart($index === $last ? $this->lastSeparator : $this->separator);
             }

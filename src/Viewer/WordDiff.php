@@ -9,8 +9,9 @@ use DH\AuditorBundle\Tests\Viewer\WordDiffTest;
 /**
  * Word by word comparison of two texts, for the details of a long text change.
  *
- * The common start and end are set aside, then the rest is compared by longest common subsequence. Texts longer than
- * MAX_WORDS words, or whose differing parts are too long to compare, give null: show the old and new texts instead.
+ * The common start and end are set aside, then the rest is compared with Myers' algorithm, whose cost grows with the
+ * number of differences rather than with the length of the texts. Texts longer than MAX_WORDS words, or with more than
+ * MAX_EDITS differing tokens, give null: show the old and new texts instead.
  *
  * @see WordDiffTest
  */
@@ -19,9 +20,10 @@ final class WordDiff
     public const int MAX_WORDS = 2_000;
 
     /**
-     * Largest number of cells of the comparison table of the differing parts.
+     * Largest number of tokens (words, spaces, punctuation marks) deleted or inserted: the comparison keeps a trace
+     * that grows with the square of their number (about 4 MB and 10 ms at this limit).
      */
-    private const int MAX_CELLS = 250_000;
+    public const int MAX_EDITS = 500;
 
     /**
      * @return null|list<array{0: 'delete'|'equal'|'insert', 1: string}> runs of text, in reading order
@@ -44,9 +46,8 @@ final class WordDiff
             ++$end;
         }
 
-        $middleA = \array_slice($a, $start, \count($a) - $start - $end);
-        $middleB = \array_slice($b, $start, \count($b) - $start - $end);
-        if ((\count($middleA) + 1) * (\count($middleB) + 1) > self::MAX_CELLS) {
+        $middle = self::myers(\array_slice($a, $start, \count($a) - $start - $end), \array_slice($b, $start, \count($b) - $start - $end));
+        if (null === $middle) {
             return null;
         }
 
@@ -55,7 +56,7 @@ final class WordDiff
             $runs[] = ['equal', $token];
         }
 
-        array_push($runs, ...self::lcs($middleA, $middleB));
+        array_push($runs, ...$middle);
         foreach (\array_slice($a, \count($a) - $end) as $token) {
             $runs[] = ['equal', $token];
         }
@@ -91,47 +92,98 @@ final class WordDiff
     }
 
     /**
+     * Shortest edit script from $a to $b (Myers, "An O(ND) Difference Algorithm and Its Variations", 1986), or null
+     * beyond MAX_EDITS edits. The furthest point reached on each diagonal k = x - y is kept for every number d of
+     * edits, as a list indexed by (k + d) / 2, then the path is walked back from the end.
+     *
      * @param list<string> $a
      * @param list<string> $b
      *
-     * @return list<array{0: 'delete'|'equal'|'insert', 1: string}>
+     * @return null|list<array{0: 'delete'|'equal'|'insert', 1: string}>
      */
-    private static function lcs(array $a, array $b): array
+    private static function myers(array $a, array $b): ?array
     {
         $n = \count($a);
         $m = \count($b);
 
-        // $lengths[$i][$j]: length of the longest common subsequence of $a from $i and $b from $j
-        $lengths = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
-        for ($i = $n - 1; $i >= 0; --$i) {
-            for ($j = $m - 1; $j >= 0; --$j) {
-                $lengths[$i][$j] = $a[$i] === $b[$j] ? $lengths[$i + 1][$j + 1] + 1 : max($lengths[$i + 1][$j], $lengths[$i][$j + 1]);
+        /** @var list<list<int>> $trace furthest x on each diagonal, after d edits */
+        $trace = [];
+        $previous = [];
+        for ($d = 0; $d <= $n + $m; ++$d) {
+            if ($d > self::MAX_EDITS) {
+                return null;
             }
+
+            $current = [];
+            for ($k = -$d, $i = 0; $k <= $d; $k += 2, ++$i) {
+                if (0 === $d) {
+                    $x = 0;
+                } elseif ($k === -$d || ($k !== $d && $previous[$i - 1] < $previous[$i])) {
+                    $x = $previous[$i];            // from the diagonal above: a token of $b inserted
+                } else {
+                    $x = $previous[$i - 1] + 1;    // from the diagonal below: a token of $a deleted
+                }
+
+                $y = $x - $k;
+                while ($x < $n && $y < $m && $a[$x] === $b[$y]) {
+                    ++$x;
+                    ++$y;
+                }
+
+                $current[] = $x;
+                if ($x >= $n && $y >= $m) {
+                    $trace[] = $current;
+
+                    return self::path($trace, $a, $b);
+                }
+            }
+
+            $trace[] = $current;
+            $previous = $current;
         }
 
+        return null;    // not reached: n + m edits always lead to the end
+    }
+
+    /**
+     * Walks a trace of myers() back from the end of both texts.
+     *
+     * @param list<list<int>> $trace
+     * @param list<string>    $a
+     * @param list<string>    $b
+     *
+     * @return list<array{0: 'delete'|'equal'|'insert', 1: string}>
+     */
+    private static function path(array $trace, array $a, array $b): array
+    {
+        $x = \count($a);
+        $y = \count($b);
         $runs = [];
-        $i = 0;
-        $j = 0;
-        while ($i < $n && $j < $m) {
-            if ($a[$i] === $b[$j]) {
-                $runs[] = ['equal', $a[$i++]];
-                ++$j;
-            } elseif ($lengths[$i + 1][$j] >= $lengths[$i][$j + 1]) {
-                $runs[] = ['delete', $a[$i++]];
-            } else {
-                $runs[] = ['insert', $b[$j++]];
+        for ($d = \count($trace) - 1; $d > 0; --$d) {
+            $previous = $trace[$d - 1];
+            $k = $x - $y;
+            $i = intdiv($k + $d, 2);
+            $inserted = $k === -$d || ($k !== $d && $previous[$i - 1] < $previous[$i]);
+            $fromX = $inserted ? $previous[$i] : $previous[$i - 1];
+            $fromY = $fromX - ($inserted ? $k + 1 : $k - 1);
+
+            // the common tokens after the edit, then the edit
+            $editX = $inserted ? $fromX : $fromX + 1;
+            while ($x > $editX) {
+                $runs[] = ['equal', $a[--$x]];
+                --$y;
             }
+
+            $runs[] = $inserted ? ['insert', $b[$fromY]] : ['delete', $a[$fromX]];
+            $x = $fromX;
+            $y = $fromY;
         }
 
-        while ($i < $n) {
-            $runs[] = ['delete', $a[$i++]];
+        while ($x > 0) {
+            $runs[] = ['equal', $a[--$x]];
         }
 
-        while ($j < $m) {
-            $runs[] = ['insert', $b[$j++]];
-        }
-
-        return $runs;
+        return array_reverse($runs);
     }
 
     /**

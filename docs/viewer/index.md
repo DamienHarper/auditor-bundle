@@ -129,13 +129,24 @@ user), changed field, and period.
 /audit/App-Entity-User?date_from=2026-01-01&date_to=2026-03-31
 ```
 
-The dates are days, inclusive, in the `dh_auditor.timezone` time zone. Filters are kept by the pager.
+The dates are days, inclusive, in the `dh_auditor.timezone` time zone. Filters are kept by the "Show older actions"
+link.
 
-Pages hold `page_size` actions (transactions), whatever their number of entries: every page but the last holds as
-many actions, each one whole. A page reads 1,000 entries at most: past that, the small actions stay whole and the
-largest ones share the rest, each telling only its most recent entries. The header counts the actions the filters keep,
-and a page beyond the last one shows the last one. The actions of a page are found by grouping the entries the filters
-keep by transaction in the database: on a large audit table, a filter (type, user, period) keeps that cheap.
+The stream shows `page_size` actions (transactions), whatever their number of entries, each one whole; **Show older
+actions** loads the next `page_size` below, through a cursor (`?after=`), as in the history of an object. A page reads
+1,000 entries at most: past that, the small actions stay whole and the largest ones share the rest, each telling only
+its most recent entries. Since a page starts at the cursor instead of an offset, it costs about the same at any depth
+(see [Large audit tables](#-large-audit-tables)).
+
+The header counts the actions the filters keep, and the filter lists (types, users, changed fields) are read from the
+audit table. Both are cached with the activity graph (same lifetime and tag, see [Caching](#caching)), the count of the
+whole stream shared with the audit index page: they may lag behind by up to the cache lifetime. A filtered count is
+cached only when its type, user and changed field are among the filter lists and no period is set, so that free values
+in the URL do not fill the cache. Without the activity graph, with its cache disabled, or with a `read_scope`, they are
+read on every page load (not when older actions load).
+
+> [!NOTE]
+> Up to 8.1, the entity stream had numbered pages (`?page=`). Links with `page` now open the most recent actions.
 
 ### Action (`/audit/transaction/{hash}`)
 
@@ -230,8 +241,9 @@ dh_auditor:
 
 The activity graph uses caching to improve performance on large audit tables. The number of actions shown for each
 entity on the audit index page is counted as the entity stream counts them, and cached with the graph (same lifetime
-and tag): a count may lag behind by up to the cache lifetime, as the graph does. Without the activity graph, or with
-its cache disabled, the actions are counted on every page load.
+and tag): a count may lag behind by up to the cache lifetime, as the graph does. The entity stream caches its header
+count and its filter lists the same way. Without the activity graph, or with its cache disabled, the actions are
+counted on every page load.
 
 With a `read_scope`, the graph and the number of actions count only the actions the scope lets the reader see, and are
 never cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
@@ -259,6 +271,9 @@ php bin/console audit:cache:clear
 php bin/console audit:cache:clear --entity="App\Entity\User"
 ```
 
+For one entity, the command clears its graph, its number of actions, the filter lists of its entity stream and its
+filtered counts, on any cache pool.
+
 > [!IMPORTANT]
 > Clearing all cache requires a cache pool that supports tags. If your cache pool doesn't support tags, you can only clear cache for specific entities.
 
@@ -269,6 +284,33 @@ php bin/console audit:cache:clear --entity="App\Entity\User"
 | Graph disabled (`enabled: false`)| Activity graph section is completely hidden      |
 | Graph enabled, no data           | Placeholder with "No recent activity" message    |
 | Graph enabled, with data         | Bars are normalized (tallest bar = 100%)         |
+
+## ⚡ Large audit tables
+
+What the viewer costs on an audit table of 1,000,000 entries (MySQL 8.4, `page_size` 50, 5 entries per action,
+median of 5 requests; 8.1 against 8.2):
+
+| Page | 8.1 | 8.2 |
+|------|-----|-----|
+| Entity stream, first page | 934 ms | 34 ms (896 ms when the cache is cold) |
+| Entity stream, 50th page | 958 ms | 36 ms (38 ms loaded in place) |
+| Entity stream filtered by type | 3,545 ms | 29 ms (3,390 ms when the cache is cold) |
+| Object history | 11.5 ms | 8.0 ms |
+| Actions of a user | 42.7 ms | 30.0 ms |
+| HTML of the entity stream | 1,091 KB | 316 KB |
+
+- **Counting is what costs**: the number of actions in the header of the entity stream is a pass over the matching
+  entries. It is cached with the activity graph (see [Caching](#caching)), so that only the first visit in a cache
+  lifetime pays it; "Show older actions" never counts. A filter on a large table makes that first count longer (here,
+  3.4 s for a type that keeps two thirds of the entries): a period (`date_from`, `date_to`) keeps it short.
+- **Any depth costs the same**: the stream is read by cursor, from the last action shown, never by offset.
+- **Details on demand**: the lists render the toggle of the technical details of each action, and `viewer.js` loads
+  them from the server when they are opened, four at a time when "Expand all" opens them all (without JavaScript, the
+  toggle leads to the page of the action). The phrase of an action is rendered once for every screen width.
+- **Word by word comparison**: a long text change is compared at a cost that grows with the number of changed words,
+  not with the length of the text: 0.3 ms for 200 words with one in ten changed (7.2 ms and 4.8 MB in 8.1), 9.6 ms for
+  2,000 words, the limit. A text with more than 500 changed words, spaces and punctuation marks included, is shown as
+  its old and new values.
 
 ## 🎨 Theme
 
@@ -604,7 +646,7 @@ of Tailwind; a layout that extends yours does not need it.
 | `stylesheets`        | CSS includes                         | All pages                        |
 | `dh_auditor_content` | Main content area                    | All pages                        |
 | `dh_auditor_header`  | Sub-header with back link & filters  | Entity stream, revisions, comparison |
-| `dh_auditor_pager`   | Pagination                           | Entity stream, revisions         |
+| `dh_auditor_pager`   | Pagination (empty in the entity stream, which loads older actions below) | Entity stream, revisions |
 | `javascripts`        | JavaScript includes                  | All pages                        |      
 
 ## 📦 Assets

@@ -81,6 +81,63 @@
         return true;
     }
 
+    // Details of an action: read from the server the first time they are opened (a list renders only their toggle).
+    // "Expand all" opens every action at once: at most MAX_DETAILS_REQUESTS requests run together, the others wait.
+    var MAX_DETAILS_REQUESTS = 4;
+    var detailsRequests = 0;
+    var waitingDetails = [];
+
+    function loadDetails(details) {
+        var placeholder = details.querySelector('[data-dh-auditor-details-src]');
+        if (!placeholder || placeholder.hasAttribute('aria-busy') || typeof window.fetch !== 'function') {
+            return;
+        }
+
+        placeholder.setAttribute('aria-busy', 'true');
+        waitingDetails.push(placeholder);
+        nextDetails();
+    }
+
+    function nextDetails() {
+        if (detailsRequests >= MAX_DETAILS_REQUESTS || waitingDetails.length === 0) {
+            return;
+        }
+
+        var placeholder = waitingDetails.shift();
+        detailsRequests++;
+        window.fetch(placeholder.getAttribute('data-dh-auditor-details-src'), {headers: {'X-DH-Auditor-Fragment': '1'}, credentials: 'same-origin'})
+            .then(function (response) {
+                if (!response.ok || response.redirected) {
+                    throw new Error(response.redirected ? 'redirected' : response.statusText);
+                }
+
+                return response.text();
+            })
+            .then(function (html) {
+                var template = document.createElement('template');
+                template.innerHTML = html;
+                placeholder.replaceWith(template.content);
+            }, function (error) {
+                // the link of the placeholder still leads to the action
+                console.error('auditor: the details of the action could not be loaded', error);
+                placeholder.removeAttribute('aria-busy');
+            })
+            .then(function () {
+                detailsRequests--;
+                nextDetails();
+            });
+
+        nextDetails();
+    }
+
+    // "toggle" does not bubble: listen during the capture phase
+    document.addEventListener('toggle', function (event) {
+        var details = event.target;
+        if (details instanceof HTMLDetailsElement && details.open && details.hasAttribute('data-dh-auditor-details')) {
+            loadDetails(details);
+        }
+    }, true);
+
     function copy(button) {
         var source = document.getElementById(button.getAttribute('data-dh-auditor-copy') || '');
         if (!source || !navigator.clipboard) {

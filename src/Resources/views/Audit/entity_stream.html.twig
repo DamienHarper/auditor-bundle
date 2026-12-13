@@ -1,7 +1,6 @@
 {% extends "@DHAuditor/layout.html.twig" %}
 
 {% import '@DHAuditor/Audit/helpers/helper.html.twig' as helper %}
-{% import '@DHAuditor/Audit/helpers/pager.html.twig' as pager %}
 
 {% set id = null %}
 
@@ -26,7 +25,7 @@
                     {{ dh_auditor_entity_name(entity, 2) }}
                 </h1>
                 <p class="dh:text-sm dh:text-dh-muted-foreground">
-                    {{ 'audit.history.actions_count'|trans({'%count%': paginator.numResults}, 'auditor') }}
+                    {{ 'audit.history.actions_count'|trans({'%count%': actionCount}, 'auditor') }}
                     · {{ 'audit.audit_details.most_recent'|trans(domain='auditor') }}
                 </p>
             </div>
@@ -100,13 +99,11 @@
             <input type="checkbox" class="dh:size-4 dh:accent-dh-primary" data-dh-auditor-expand-all>
             {{ 'audit.history.expand_all'|trans(domain='auditor') }}
         </label>
-        {{ include('@DHAuditor/History/_actions.html.twig', {rows: rows, more: null}, with_context = false) }}
+        {{ include('@DHAuditor/History/_actions.html.twig', {rows: rows, more: more, moreRoute: moreRoute, moreRouteParameters: moreRouteParameters, detailsRoute: detailsRoute, detailsRouteParameters: detailsRouteParameters}, with_context = false) }}
     </section>
 
-    {# Pager #}
-    {% block dh_auditor_pager %}
-        {{ pager.render(helper.namespaceToParam(entity), id, paginator, filters) }}
-    {% endblock dh_auditor_pager %}
+    {#- Older actions load below the list ("more" link): the block stays for the templates that override it -#}
+    {% block dh_auditor_pager %}{% endblock dh_auditor_pager %}
 
 </div>
 {% endblock dh_auditor_content %}
