@@ -23,6 +23,11 @@ This section contains upgrade guides for major versions.
   and the filter lists are cached with the activity graph (see the
   [viewer](../viewer/index.md#entity-stream-auditentity)). A template that overrides `Audit/entity_stream.html.twig`
   gets `actionCount`, `more`, `moreRoute` and `moreRouteParameters`; `paginator` is still passed, with a single page.
+- **Lists of actions**: the technical details of an action are loaded by `viewer.js` when they are opened (a template
+  that overrides `History/_row.html.twig` gets `details_url`, and renders `History/_details.html.twig` inline when it
+  is null). They are fetched from the same origin: a Content-Security-Policy must allow it (`connect-src` or
+  `default-src` with `'self'`). Without JavaScript, the toggle leads to
+  the page of the action.
 - **`batch_size`** now defaults to `'auto'` in the Doctrine provider: audit entries are written with multi-row
   `INSERT`s unless a `LifecycleEvent` listener runs after the auditor's subscriber (see
   [batch_size](../configuration/index.md#batch_size)).
