@@ -21,8 +21,8 @@
   "require": {
     "php": "^8.4",
     "ext-intl": "*",
-    "damienharper/auditor": "^5.1",
-    "damienharper/auditor-doctrine-provider": "^2.2@dev",
+    "damienharper/auditor": "^5.2",
+    "damienharper/auditor-doctrine-provider": "^2.2",
     "doctrine/doctrine-bundle": "^3.0",
     "doctrine/dbal": "^4.0",
     "doctrine/orm": "^3.2",
@@ -50,7 +50,7 @@
   },
   "require-dev": {
     "dama/doctrine-test-bundle": "^8.8",
-    "damienharper/auditor-mcp": "^1.0@dev",
+    "damienharper/auditor-mcp": "^1.0",
     "dragonmantank/cron-expression": "^3.4",
     "gedmo/doctrine-extensions": "^3.0",
     "matthiasnoback/symfony-dependency-injection-test": "^6.0",
