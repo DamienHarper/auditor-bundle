@@ -108,6 +108,8 @@ flowchart TB
 
 - **[auditor](https://github.com/DamienHarper/auditor)** - The core audit library (required)
 - **[auditor-doctrine-provider](https://github.com/DamienHarper/auditor-doctrine-provider)** - The Doctrine ORM provider (required)
+- **[auditor-mcp](https://github.com/DamienHarper/auditor-mcp)** - Read-only MCP server of the audit log, for AI assistants (optional)
+- **[auditor-bundle-demo](https://github.com/DamienHarper/auditor-bundle-demo)** - A demo application: a Symfony app with its audit trail, histories and viewer
 
 ## 📜 License
 
