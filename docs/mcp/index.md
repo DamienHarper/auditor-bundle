@@ -104,8 +104,8 @@ The endpoint is `/audit/mcp` (under the prefix of the `type: auditor` route impo
 not. It uses the Streamable HTTP transport without session, so each request can be served by any PHP worker.
 
 The bundle does not authenticate the client: put the route behind a firewall of your application. The endpoint answers
-`401` with `WWW-Authenticate: Bearer` unless the authenticated user is granted `required_role`, and the server then reads
-as that user. A stateless firewall with an [access token](https://symfony.com/doc/current/security/access_token.html)
+`401` with `WWW-Authenticate: Bearer` to an anonymous client and `403` to an authenticated user who is not granted
+`required_role`; otherwise the server reads as that user. A stateless firewall with an [access token](https://symfony.com/doc/current/security/access_token.html)
 fits MCP clients:
 
 ```yaml

@@ -110,7 +110,7 @@ Compiler passes (`src/DependencyInjection/Compiler/`): `DoctrineMiddlewareCompil
 | `ObjectUrlResolverInterface`, `ViewerObjectUrlResolver` | `src/History/` | URL of an object reference (default: its history in the viewer, visible with the `view` role, or to all without role checker); rendered by `History/phrase.html.twig` and `History/object_reference.html.twig` |
 | `ClearActivityCacheCommand` | `src/Command/` | `audit:cache:clear` |
 | `McpServerCommand` | `src/Command/` | `audit:mcp`: MCP server over stdio, reads as the `--user` loaded through `security.user_providers` |
-| `McpController`, `PhraserHistoryDescriber` | `src/Controller/`, `src/Mcp/` | `/audit/mcp` (route `dh_auditor_mcp`, own switch `mcp.http`, independent of the viewer): sessionless Streamable HTTP, 401 + `WWW-Authenticate: Bearer` without `required_role`; phrases of the MCP results through `HistoryPhraser` |
+| `McpController`, `PhraserHistoryDescriber` | `src/Controller/`, `src/Mcp/` | `/audit/mcp` (route `dh_auditor_mcp`, own switch `mcp.http`, independent of the viewer): sessionless Streamable HTTP, 401 + `WWW-Authenticate: Bearer` when anonymous, 403 when authenticated without `required_role`; phrases of the MCP results through `HistoryPhraser` |
 
 ### Templates and assets
 

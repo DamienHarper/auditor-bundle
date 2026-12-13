@@ -6,7 +6,9 @@ namespace DH\AuditorBundle\Tests\Controller;
 
 use DH\Auditor\Auditor;
 use DH\Auditor\Mcp\Options;
+use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Reader\AuditReaderInterface;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Comment;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
@@ -16,6 +18,8 @@ use DH\AuditorBundle\Controller\McpController;
 use PHPUnit\Framework\Attributes\Small;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
@@ -60,6 +64,31 @@ final class McpControllerTest extends WebTestCase
         $this->assertSame(401, $response->getStatusCode());
         $this->assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
         $this->assertStringNotContainsString('list_audited_entities', (string) $response->getContent());
+    }
+
+    public function testAuthenticatedClientsWithoutTheRequiredRoleAreForbidden(): void
+    {
+        $checker = $this->createStub(AuthorizationCheckerInterface::class);
+        $checker->method('isGranted')->willReturnCallback(static fn (mixed $attribute): bool => 'IS_AUTHENTICATED' === $attribute);
+
+        $response = $this->controller($checker)(Request::create('/audit/mcp', 'POST'));
+
+        $this->assertSame(403, $response->getStatusCode(), 'A new token would not help.');
+        $this->assertNull($response->headers->get('WWW-Authenticate'));
+        $this->assertStringContainsString('Access denied.', (string) $response->getContent());
+    }
+
+    public function testClientsAreAskedToAuthenticate(): void
+    {
+        $anonymous = $this->createStub(AuthorizationCheckerInterface::class);
+        $anonymous->method('isGranted')->willReturn(false);
+
+        foreach ([$anonymous, null] as $checker) {
+            $response = $this->controller($checker)(Request::create('/audit/mcp', 'POST'));
+
+            $this->assertSame(401, $response->getStatusCode());
+            $this->assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
+        }
     }
 
     public function testToolsAreListed(): void
@@ -177,6 +206,14 @@ final class McpControllerTest extends WebTestCase
         $this->assertIsArray($decoded['result']);
 
         return $decoded['result'];
+    }
+
+    private function controller(?AuthorizationCheckerInterface $checker): McpController
+    {
+        /** @var Auditor $auditor */
+        $auditor = self::getContainer()->get(Auditor::class);
+
+        return new McpController($auditor, new AuditTools($this->createStub(AuditReaderInterface::class)), $checker, 'ROLE_AUDITOR');
     }
 
     /**

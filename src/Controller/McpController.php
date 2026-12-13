@@ -23,7 +23,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * The read-only MCP server of the audit log over Streamable HTTP, without session: each request is served on its own.
  *
  * The route sits behind the firewall of the application, which authenticates the client (an access token, for
- * instance): the request is refused unless the client has the required role, and the server reads as that user.
+ * instance): an anonymous client gets 401 with "WWW-Authenticate: Bearer", an authenticated one without the required
+ * role 403, and the server reads as the user.
  *
  * @see McpControllerTest
  */
@@ -44,6 +45,14 @@ final readonly class McpController
         }
 
         if (!$this->authorizationChecker instanceof AuthorizationCheckerInterface || !$this->authorizationChecker->isGranted($this->requiredRole)) {
+            // an authenticated client without the required role is refused for good: 401 would make it ask for a new token
+            if ($this->authorizationChecker?->isGranted('IS_AUTHENTICATED')) {
+                return new JsonResponse(
+                    ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32_001, 'message' => 'Access denied.']],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+
             return new JsonResponse(
                 ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32_001, 'message' => 'Authentication required.']],
                 Response::HTTP_UNAUTHORIZED,
