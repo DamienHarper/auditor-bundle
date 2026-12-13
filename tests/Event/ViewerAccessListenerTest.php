@@ -163,6 +163,8 @@ final class ViewerAccessListenerTest extends TestCase
         yield 'page with a trailing newline' => ['page', "2\n"];
 
         yield 'page too long' => ['page', '1234567890'];
+
+        yield 'details' => ['details', '01JABCDEFGHJKMNPQRSTVWXYZ0'];
     }
 
     public function testTheIpComesFromTheSecurityProvider(): void

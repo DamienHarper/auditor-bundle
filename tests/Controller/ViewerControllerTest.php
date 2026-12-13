@@ -482,7 +482,7 @@ final class ViewerControllerTest extends WebTestCase
         $crawler = $this->client->request('GET', $uri, $filters);
 
         $this->assertResponseIsSuccessful();
-        $links = $crawler->filter('a[href*="page=2"]');
+        $links = $crawler->filter('a[data-dh-auditor-more][href*="after="]');
         $this->assertGreaterThan(0, $links->count());
         $url = $links->first()->attr('href');
         parse_str(parse_url($url, PHP_URL_QUERY), $query);
@@ -1075,6 +1075,7 @@ final class ViewerControllerTest extends WebTestCase
         $this->seedAction(Comment::class, 'import', '2030-01-03 10:00:00', range(1_001, 1_006));
         $this->seedAction(Comment::class, 'alone', '2030-01-02 10:00:00', [1_007]);
         $this->seedAction(Comment::class, 'pair', '2030-01-01 10:00:00', [1_008, 1_009]);
+        $this->seedAction(Comment::class, null, '2030-01-01 09:00:00', [1_010]);
         $this->provider->getConfiguration()->setViewerPageSize(2);
         $this->login(['ROLE_1']);
 
@@ -1084,15 +1085,229 @@ final class ViewerControllerTest extends WebTestCase
         $this->assertSame(['import', 'alone'], $this->actionKeys($first), 'A page holds page_size actions, whatever their number of entries.');
         $this->assertStringContainsString('created 6 Comment', $first->filter('[data-dh-auditor-action="import"]')->text());
         $this->assertStringContainsString($actions.' actions', $first->filter('h1+p')->text(), 'The header counts the actions.');
-        $this->assertGreaterThan(0, $first->filter('a[href*="page='.(int) ceil($actions / 2).'"]')->count(), 'The pager counts pages of actions.');
-        $this->assertCount(0, $first->filter('a[href*="page='.((int) ceil($actions / 2) + 1).'"]'));
+        $this->assertCount(0, $first->filter('a[href*="page="]'), 'No page links: older actions load below.');
 
-        $second = $this->client->request('GET', $url, ['page' => 2]);
-        $this->assertSame('pair', $this->actionKeys($second)[0] ?? null);
-        $this->assertCount(2, $this->actionKeys($second));
+        $more = $first->filter('a[data-dh-auditor-more]');
+        $this->assertCount(1, $more);
+        $this->assertStringStartsWith($url.'?after=', (string) $more->attr('href'));
 
-        $beyond = $this->client->request('GET', $url, ['page' => 99]);
-        $this->assertNotSame([], $this->actionKeys($beyond), 'A page beyond the last one shows the last one.');
+        $keys = $this->actionKeys($first);
+        $fragments = 0;
+        while ($more->count() > 0) {
+            $this->assertLessThan($actions, ++$fragments, 'The cursor moves forward.');
+            $fragment = $this->client->request('GET', (string) $more->attr('href'), [], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+            $this->assertResponseIsSuccessful();
+            $this->assertLessThanOrEqual(2, \count($this->actionKeys($fragment)));
+            if (1 === $fragments) {
+                $this->assertSame('pair', $this->actionKeys($fragment)[0] ?? null);
+            }
+
+            array_push($keys, ...$this->actionKeys($fragment));
+            $more = $fragment->filter('a[data-dh-auditor-more]');
+        }
+
+        $this->assertCount($actions, $keys, 'Every action is read once, the one without transaction id too.');
+        $this->assertSame($keys, array_values(array_unique($keys)));
+
+        $page = $this->client->request('GET', (string) $first->filter('a[data-dh-auditor-more]')->attr('href'));
+        $this->assertStringContainsString('<html', (string) $this->client->getResponse()->getContent(), 'Without the header, the link opens a whole page.');
+        $this->assertSame('pair', $this->actionKeys($page)[0] ?? null);
+        $this->assertStringContainsString($actions.' actions', $page->filter('h1+p')->text());
+
+        $this->client->request('GET', $url, ['after' => 'not-a-cursor']);
+        $this->assertResponseStatusCodeSame(400);
+    }
+
+    public function testEntityHistoryCursorKeepsTheFilters(): void
+    {
+        $this->seedAction(Comment::class, 'first', '2030-01-03 10:00:00', [1_001], 'cursor-user');
+        $this->seedAction(Comment::class, 'other', '2030-01-02 11:00:00', [1_002]);
+        $this->seedAction(Comment::class, 'second', '2030-01-02 10:00:00', [1_003], 'cursor-user');
+        $this->seedAction(Comment::class, 'third', '2030-01-01 10:00:00', [1_004], 'cursor-user');
+        $this->provider->getConfiguration()->setViewerPageSize(1);
+        $this->login(['ROLE_1']);
+
+        $url = '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment';
+        $first = $this->client->request('GET', $url, ['user' => 'cursor-user', 'type' => 'insert']);
+        $this->assertSame(['first'], $this->actionKeys($first));
+        $this->assertStringContainsString('3 actions', $first->filter('h1+p')->text());
+
+        $href = (string) $first->filter('a[data-dh-auditor-more]')->attr('href');
+        parse_str((string) parse_url($href, PHP_URL_QUERY), $query);
+        $this->assertSame(['after', 'day', 'type', 'user'], (static function (array $keys): array {
+            sort($keys);
+
+            return $keys;
+        })(array_keys($query)));
+
+        $second = $this->client->request('GET', $href, [], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+        $this->assertSame(['second'], $this->actionKeys($second), 'The action of another user is skipped.');
+    }
+
+    public function testEntityHistoryCachesItsCountAndFilterOptions(): void
+    {
+        $this->seedAction(Comment::class, 'first', '2030-01-03 10:00:00', [1_001], 'cached-user');
+        $this->login(['ROLE_1']);
+
+        $url = '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment';
+        $crawler = $this->client->request('GET', $url, ['user' => 'cached-user']);
+        $this->assertStringContainsString('1 action', $crawler->filter('h1+p')->text());
+        $total = $this->createReader()->createQuery(Comment::class, ['page_size' => null])->countTransactions();
+        $this->client->request('GET', $url);
+
+        $this->seedAction(Comment::class, 'second', '2030-01-04 10:00:00', [1_002], 'cached-user');
+        $this->seedAction(Comment::class, 'third', '2030-01-05 10:00:00', [1_003], 'new-user');
+
+        $crawler = $this->client->request('GET', $url, ['user' => 'cached-user']);
+        $this->assertSame(['second', 'first'], $this->actionKeys($crawler), 'The actions are read again.');
+        $this->assertStringContainsString('1 action', $crawler->filter('h1+p')->text(), 'The count of a filtered stream is cached.');
+        $crawler = $this->client->request('GET', $url);
+        $this->assertStringContainsString($total.' actions', $crawler->filter('h1+p')->text(), 'So is the count of the whole stream.');
+        $this->assertCount(0, $crawler->filter('#filter-user option[value="new-user"]'), 'And the filter options.');
+
+        $crawler = $this->client->request('GET', $url, ['user' => 'new-user']);
+        $this->assertStringContainsString('1 action', $crawler->filter('h1+p')->text());
+        $this->seedAction(Comment::class, 'fourth', '2030-01-06 10:00:00', [1_004], 'new-user');
+        $crawler = $this->client->request('GET', $url, ['user' => 'new-user']);
+        $this->assertStringContainsString('2 actions', $crawler->filter('h1+p')->text(), 'A user who is not among the cached filter options is counted again: free values are not cached.');
+
+        $cache = self::getContainer()->get(ActivityGraphProvider::class);
+        $this->assertInstanceOf(ActivityGraphProvider::class, $cache);
+        $cached = static fn (array $filters): int => $cache->getFilteredActionCount(Comment::class, $filters, static fn (): int => -1);
+        $this->assertSame(1, $cached(['user' => 'cached-user']), 'Kept under the filters of the request.');
+        $this->assertSame(-1, $cached(['user' => 'new-user']));
+        $this->client->request('GET', $url, ['type' => 'bogus']);
+        $this->client->request('GET', $url, ['type' => 'insert', 'user' => 'cached-user']);
+        $this->assertSame(-1, $cached(['type' => 'bogus']), 'Nor are free types.');
+        $this->assertSame(2, $cached(['type' => 'insert', 'user' => 'cached-user']), 'Known values are.');
+        foreach (['date_from' => '1 action', 'date_to' => '2 actions'] as $date => $actions) {
+            $crawler = $this->client->request('GET', $url, ['user' => 'cached-user', $date => '2030-01-04']);
+            $this->assertStringContainsString($actions, $crawler->filter('h1+p')->text(), $date);
+            $this->assertSame(-1, $cached(['user' => 'cached-user', $date => '2030-01-04']), 'Nor are periods.');
+        }
+
+        $cache->clearCache(Comment::class);
+        $crawler = $this->client->request('GET', $url);
+        $this->assertStringContainsString(($total + 3).' actions', $crawler->filter('h1+p')->text(), 'audit:cache:clear --entity clears the count.');
+        $this->assertCount(1, $crawler->filter('#filter-user option[value="new-user"]'), 'And the filter options.');
+        $crawler = $this->client->request('GET', $url, ['user' => 'cached-user']);
+        $this->assertStringContainsString('2 actions', $crawler->filter('h1+p')->text(), 'And the filtered counts.');
+    }
+
+    public function testEntityHistoryIsNotCachedUnderAReadScope(): void
+    {
+        $this->seedAction(Comment::class, 'first', '2030-01-03 10:00:00', [1_001], 'scoped-user');
+        $this->provider->getConfiguration()->setReadScope(static function (Query $query, string $entity): void {});
+        $this->login(['ROLE_1']);
+
+        $url = '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment';
+        $this->client->request('GET', $url, ['user' => 'scoped-user']);
+        $this->seedAction(Comment::class, 'second', '2030-01-04 10:00:00', [1_002], 'scoped-user');
+
+        $crawler = $this->client->request('GET', $url, ['user' => 'scoped-user']);
+        $this->assertStringContainsString('2 actions', $crawler->filter('h1+p')->text(), 'A read scope depends on the reader: the count is not shared through the cache.');
+    }
+
+    public function testEntityHistoryWithoutOlderActions(): void
+    {
+        $this->login(['ROLE_1']);
+        $actions = $this->createReader()->createQuery(Comment::class, ['page_size' => null])->countTransactions();
+        $this->provider->getConfiguration()->setViewerPageSize($actions);
+
+        $crawler = $this->client->request('GET', '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment');
+        $this->assertCount($actions, $this->actionKeys($crawler));
+        $this->assertCount(0, $crawler->filter('a[data-dh-auditor-more]'), 'A page that holds every action has no "older actions".');
+    }
+
+    public function testTheDetailsOfAnActionLoadWhenOpened(): void
+    {
+        $entityManager = $this->provider->getAuditingServiceForEntity(Post::class)->getEntityManager();
+        $first = new Post()->setTitle('Title A')->setBody('Body A')->setCreatedAt(new \DateTimeImmutable('2026-01-01'));
+        $second = new Post()->setTitle('Title B')->setBody('Body B')->setCreatedAt(new \DateTimeImmutable('2026-01-01'));
+        $entityManager->persist($first);
+        $entityManager->persist($second);
+        $entityManager->flush();
+        // one action on both posts
+        $first->setTitle('Title A2');
+        $second->setBody('Body B2');
+        $entityManager->flush();
+        $this->login();
+
+        $lists = [
+            'object history, attached entities left out' => [\sprintf('%s/%d', self::POST_URL, $first->getId()), ['attached' => '0'], ['Post #'.$first->getId()]],
+            'entity stream' => [self::POST_URL, [], ['Post #'.$second->getId(), 'Post #'.$first->getId()]],
+            'entity stream, one field' => [self::POST_URL, ['field' => 'body'], ['Post #'.$second->getId()]],
+        ];
+        foreach ($lists as $name => [$url, $query, $objects]) {
+            $crawler = $this->client->request('GET', $url, $query);
+            $this->assertResponseIsSuccessful($name);
+            $action = $crawler->filter('[data-dh-auditor-action]')->first();
+            $this->assertCount(0, $action->filter('table'), $name.': the list renders no details.');
+            $placeholder = $action->filter('details[data-dh-auditor-details] [data-dh-auditor-details-src]');
+            $this->assertCount(1, $placeholder, $name);
+            $this->assertStringStartsWith((string) $action->filter('a[aria-label]')->attr('href'), (string) $placeholder->filter('a')->attr('href'), $name.': without JavaScript, the link opens the action.');
+
+            $details = $this->client->request('GET', (string) $placeholder->attr('data-dh-auditor-details-src'), [], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+            $this->assertResponseIsSuccessful($name);
+            $this->assertStringNotContainsString('<html', (string) $this->client->getResponse()->getContent(), $name.': only the details.');
+            $this->assertSame($objects, array_values(array_filter($details->filter('tbody td span[title]')->each(static fn (Crawler $cell): string => $cell->text()))), $name.': the entries of the action the list keeps.');
+        }
+
+        $this->client->request('GET', self::POST_URL, ['details' => '01JNOTANACTIONOFTHISTABLE0'], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testTheDetailsOfAnActionOfAUserLoadWhenOpened(): void
+    {
+        $this->seedAction(Comment::class, 'user-action', '2030-01-03 10:00:00', [1_001, 1_002], 'details-user');
+        $this->seedAction(Post::class, 'user-action', '2030-01-03 10:00:00', [1_003], 'details-user');
+        $this->login(['ROLE_1']);
+
+        $crawler = $this->client->request('GET', '/audit/user/details-user', ['what' => 'insert']);
+        $src = (string) $crawler->filter('[data-dh-auditor-action="user-action"] [data-dh-auditor-details-src]')->attr('data-dh-auditor-details-src');
+        parse_str((string) parse_url($src, PHP_URL_QUERY), $query);
+        $this->assertSame(['what' => 'insert', 'details' => 'user-action'], $query, 'The filters of the list are kept.');
+
+        $details = $this->client->request('GET', $src, [], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+        $this->assertSame(['Comment #1001', 'Comment #1002', 'Post #1003'], $details->filter('tbody td span[title]')->each(static fn (Crawler $cell): string => $cell->text()), 'The entries of the action across the audit tables.');
+
+        $details = $this->client->request('GET', '/audit/user/details-user', ['on' => Post::class, 'details' => 'user-action'], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+        $this->assertSame(['Post #1003'], $details->filter('tbody td span[title]')->each(static fn (Crawler $cell): string => $cell->text()), 'Only the entity of the list.');
+
+        $this->client->request('GET', $src);
+        $this->assertStringContainsString('<html', (string) $this->client->getResponse()->getContent(), 'Without the header, the page of the user.');
+    }
+
+    public function testTheDetailsOfALegacyActionOfATableBeingMigratedLoadWhenOpened(): void
+    {
+        $this->seedAction(Comment::class, null, '2030-01-03 10:00:00', [1_001]);
+        // a row not converted yet of a table being migrated to schema v2: its transaction is its transaction_hash
+        $table = $this->createReader()->getEntityAuditTableName(Comment::class);
+        $connection = $this->provider->getStorageServiceForEntity(Comment::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('ALTER TABLE '.$table.' ADD transaction_hash VARCHAR(40) DEFAULT NULL');
+        $connection->executeStatement('UPDATE '.$table." SET transaction_hash = 'legacy-action' WHERE object_id = '1001'");
+        $this->login(['ROLE_1']);
+
+        foreach (['/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment/1001', '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment'] as $url) {
+            $crawler = $this->client->request('GET', $url);
+            $src = (string) $crawler->filter('[data-dh-auditor-action="legacy-action"] [data-dh-auditor-details-src]')->attr('data-dh-auditor-details-src');
+            $this->assertStringContainsString('details=legacy-action', $src, $url);
+
+            $details = $this->client->request('GET', $src, [], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+            $this->assertResponseIsSuccessful($url);
+            $this->assertSame(['Comment #1001'], $details->filter('tbody td span[title]')->each(static fn (Crawler $cell): string => $cell->text()), $url);
+        }
+    }
+
+    public function testTheDetailsOfAnEntryWithoutTransactionAreRendered(): void
+    {
+        $this->seedAction(Comment::class, null, '2030-01-03 10:00:00', [1_001]);
+        $this->login(['ROLE_1']);
+
+        $crawler = $this->client->request('GET', '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment');
+        $action = $crawler->filter('[data-dh-auditor-action]')->first();
+        $this->assertCount(0, $action->filter('[data-dh-auditor-details-src]'), 'No action to load the details from.');
+        $this->assertGreaterThan(0, $action->filter('details table')->count(), 'The details are in the list.');
     }
 
     public function testEntityHistoryReadsTheEntriesOfAnActionUpToALimit(): void
@@ -1756,7 +1971,7 @@ final class ViewerControllerTest extends WebTestCase
      *
      * @param list<int> $objectIds
      */
-    private function seedAction(string $entity, string $transactionId, string $createdAt, array $objectIds, ?string $blameId = null): void
+    private function seedAction(string $entity, ?string $transactionId, string $createdAt, array $objectIds, ?string $blameId = null): void
     {
         $table = $this->createReader()->getEntityAuditTableName($entity);
         $connection = $this->provider->getStorageServiceForEntity($entity)->getEntityManager()->getConnection();

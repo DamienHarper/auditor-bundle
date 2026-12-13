@@ -17,6 +17,7 @@ use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 
 /**
@@ -169,15 +170,17 @@ final class ActivityGraphProviderTest extends WebTestCase
     }
 
     #[Test]
-    public function testClearCacheForEntityDeletesTheActivityAndTheActionCount(): void
+    public function testClearCacheForEntityDeletesEveryValueOfTheEntity(): void
     {
         $cache = $this->createMock(CacheItemPoolInterface::class);
         $cache->expects($this->once())
             ->method('deleteItems')
             ->willReturnCallback(function (array $keys): true {
-                $this->assertCount(2, $keys);
+                $this->assertCount(4, $keys);
                 $this->assertStringStartsWith('dh_auditor.activity.', $keys[0]);
                 $this->assertStringStartsWith('dh_auditor.actions.', $keys[1]);
+                $this->assertStringStartsWith('dh_auditor.filter_options.', $keys[2]);
+                $this->assertStringStartsWith('dh_auditor.filtered_actions_generation.', $keys[3]);
 
                 return true;
             })
@@ -212,6 +215,51 @@ final class ActivityGraphProviderTest extends WebTestCase
         $this->assertSame(11, $provider->getActionCount('App\Entity\User', $count));
         $this->assertSame(11, $provider->getActionCount('App\Entity\User', $count), 'Read from the cache.');
         $this->assertSame(12, new ActivityGraphProvider(7, 'bottom', false, 300, new ArrayAdapter())->getActionCount('App\Entity\User', $count), 'Computed when the cache is disabled.');
+    }
+
+    #[Test]
+    public function testFilterOptionsAreCachedAndClearedWithTheirEntity(): void
+    {
+        $provider = new ActivityGraphProvider(7, 'bottom', true, 300, new ArrayAdapter());
+        $calls = 0;
+        $compute = static function () use (&$calls): array {
+            return ['calls' => ++$calls];
+        };
+
+        $this->assertSame(['calls' => 1], $provider->getFilterOptions('App\Entity\User', $compute));
+        $this->assertSame(['calls' => 1], $provider->getFilterOptions('App\Entity\User', $compute), 'Read from the cache.');
+        $this->assertSame(['calls' => 2], $provider->getFilterOptions('App\Entity\Post', $compute), 'One entry per entity.');
+
+        $this->assertTrue($provider->clearCache('App\Entity\User'));
+        $this->assertSame(['calls' => 3], $provider->getFilterOptions('App\Entity\User', $compute));
+        $this->assertSame(['calls' => 2], $provider->getFilterOptions('App\Entity\Post', $compute), 'The other entities keep theirs.');
+    }
+
+    #[Test]
+    public function testFilteredActionCountsAreCachedPerFiltersAndClearedWithTheirEntity(): void
+    {
+        $provider = new ActivityGraphProvider(7, 'bottom', true, 300, new TagAwareAdapter(new ArrayAdapter()));
+        $calls = 0;
+        $count = static function () use (&$calls): int {
+            return ++$calls;
+        };
+
+        $this->assertSame(1, new ActivityGraphProvider(7, 'bottom', false, 300, new ArrayAdapter())->getFilteredActionCount('App\Entity\User', ['type' => 'update'], $count), 'Computed when the cache is disabled.');
+        $this->assertSame(2, new ActivityGraphProvider(7, 'bottom', false, 300, new ArrayAdapter())->getFilteredActionCount('App\Entity\User', ['type' => 'update'], $count), 'Every time.');
+        $calls = 0;
+
+        $this->assertSame(1, $provider->getFilteredActionCount('App\Entity\User', ['type' => 'update', 'user' => '1'], $count));
+        $this->assertSame(1, $provider->getFilteredActionCount('App\Entity\User', ['user' => '1', 'type' => 'update'], $count), 'The order of the filters does not matter.');
+        $this->assertSame(2, $provider->getFilteredActionCount('App\Entity\User', ['type' => 'insert'], $count), 'One entry per filters.');
+        $this->assertSame(3, $provider->getFilteredActionCount('App\Entity\Post', ['type' => 'update', 'user' => '1'], $count), 'And per entity.');
+
+        $this->assertTrue($provider->clearCache('App\Entity\User'));
+        $this->assertSame(4, $provider->getFilteredActionCount('App\Entity\User', ['type' => 'update', 'user' => '1'], $count), 'Cleared with its entity.');
+        $this->assertSame(4, $provider->getFilteredActionCount('App\Entity\User', ['type' => 'update', 'user' => '1'], $count), 'Then cached again.');
+        $this->assertSame(3, $provider->getFilteredActionCount('App\Entity\Post', ['type' => 'update', 'user' => '1'], $count), 'The other entities keep theirs.');
+
+        $this->assertTrue($provider->clearCache());
+        $this->assertSame(5, $provider->getFilteredActionCount('App\Entity\Post', ['type' => 'update', 'user' => '1'], $count), 'And with the whole cache.');
     }
 
     #[Test]
