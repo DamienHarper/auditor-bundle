@@ -43,6 +43,25 @@ final readonly class PhraseExtension
         return $twig->render('@DHAuditor/History/phrase.html.twig', ['phrase' => $this->toPhrase($phrase)]);
     }
 
+    /**
+     * The phrase rendered once for every width: below the sm breakpoint, only its first fragments followed by "and 4
+     * other changes", as |dh_auditor_shorten would tell it (the rest is hidden, the summary shown, by CSS classes).
+     */
+    #[AsTwigFilter('dh_auditor_phrase_narrow', needsEnvironment: true, isSafe: ['html'])]
+    public function narrow(Environment $twig, HistoryItem|Phrase $phrase, int $fragments): string
+    {
+        $phrase = $this->toPhrase($phrase);
+        if (\count($phrase->fragments) <= $fragments) {
+            return $this->phrase($twig, $phrase);
+        }
+
+        return $twig->render('@DHAuditor/History/phrase_narrow.html.twig', [
+            'head' => ['parts' => $phrase->getPartsOf(0, $fragments)],
+            'rest' => ['parts' => $phrase->getPartsOf($fragments)],
+            'summary' => ['parts' => $this->phraser->shorten($phrase, $fragments)->getPartsOf($fragments)],
+        ]);
+    }
+
     #[AsTwigFilter('dh_auditor_phrase_text')]
     public function text(Fragment|HistoryItem|Phrase $phrase): string
     {

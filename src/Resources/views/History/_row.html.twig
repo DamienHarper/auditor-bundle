@@ -1,6 +1,7 @@
 {#- One action of a history: icon, author, what it was done on (context), phrase, time, origin, and its technical
     details. Variables: row ({item, phrase, context}), root (optional "FQCN:id"), date_format ("time" in a list grouped
     by day, "datetime" otherwise), shorten (optional: number of fragments kept), details (false to leave them out),
+    details_url (optional: where viewer.js loads the details from when they are opened, instead of rendering them),
     show_author (false on the page of the author). -#}
 {% import '@DHAuditor/History/_macros.html.twig' as history %}
 {% set item = row.item %}
@@ -26,8 +27,7 @@
             {% if shorten is defined and shorten %}
                 <span>{{ row.phrase|dh_auditor_shorten(shorten)|dh_auditor_phrase }}</span>
             {% else %}
-                <span class="dh:hidden dh:sm:inline">{{ row.phrase|dh_auditor_phrase }}</span>
-                <span class="dh:sm:hidden">{{ row.phrase|dh_auditor_shorten(3)|dh_auditor_phrase }}</span>
+                <span>{{ row.phrase|dh_auditor_phrase_narrow(3) }}</span>
             {% endif %}
         </p>
         {#- Time, origin and the details toggle on one line, which wraps between them; opened, the details take the
@@ -58,7 +58,14 @@
                     <span class="dh:group-open:hidden">{{ 'audit.history.details'|trans(domain='auditor') }}</span>
                     <span class="dh:hidden dh:group-open:inline">{{ 'audit.history.hide_details'|trans(domain='auditor') }}</span>
                 </summary>
-                {{ include('@DHAuditor/History/_details.html.twig', {item: item, root: root ?? null}, with_context = false) }}
+                {% if details_url ?? null %}
+                    {#- loaded by viewer.js when the details are opened; without it, the link leads to the action -#}
+                    <div class="dh:mt-3" data-dh-auditor-details-src="{{ details_url }}">
+                        <a href="{{ transaction_url ?? details_url }}" class="dh:text-xs dh:font-medium dh:text-dh-link dh:underline dh:underline-offset-4 dh:hover:decoration-2">{{ 'audit.history.all_details'|trans(domain='auditor') }}</a>
+                    </div>
+                {% else %}
+                    {{ include('@DHAuditor/History/_details.html.twig', {item: item, root: root ?? null}, with_context = false) }}
+                {% endif %}
             </details>
             {% endif %}
         </div>

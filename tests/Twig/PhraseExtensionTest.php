@@ -57,6 +57,34 @@ final class PhraseExtensionTest extends KernelTestCase
         );
     }
 
+    public function testNarrowPhrase(): void
+    {
+        $twig = self::getContainer()->get('twig');
+        $this->assertInstanceOf(Environment::class, $twig);
+        $item = new HistoryItem('01JTX', [self::entry('update', Post::class, '1', [
+            'title' => ['old' => 'A', 'new' => 'B'],
+            'body' => ['old' => 'A', 'new' => 'B'],
+            'summary' => ['old' => 'x', 'new' => 'y'],
+            'slug' => ['old' => 'a', 'new' => 'b'],
+            'status' => ['old' => 'draft', 'new' => 'published'],
+        ])]);
+
+        $full = $twig->createTemplate('{{ item|dh_auditor_phrase }}')->render(['item' => $item]);
+        $short = $twig->createTemplate('{{ item|dh_auditor_shorten(3)|dh_auditor_phrase }}')->render(['item' => $item]);
+        $this->assertNotSame($full, $short);
+
+        $narrow = $twig->createTemplate('{{ item|dh_auditor_phrase_narrow(3) }}')->render(['item' => $item]);
+        $this->assertSame(1, preg_match('#^(.*)<span class="dh:hidden dh:sm:inline">(.*)</span><span class="dh:sm:hidden">(.*)</span>$#sD', $narrow, $matches), $narrow);
+        $this->assertSame($full, $matches[1].$matches[2], 'From the sm breakpoint, the whole phrase.');
+        $this->assertSame($short, $matches[1].$matches[3], 'Below it, the phrase as dh_auditor_shorten tells it.');
+
+        $this->assertSame(
+            $twig->createTemplate('{{ item|dh_auditor_phrase }}')->render(['item' => $item]),
+            $twig->createTemplate('{{ item|dh_auditor_phrase_narrow(5) }}')->render(['item' => $item]),
+            'A phrase of at most that many fragments is rendered as it is.',
+        );
+    }
+
     public function testPhraseOfADescriber(): void
     {
         $twig = self::getContainer()->get('twig');

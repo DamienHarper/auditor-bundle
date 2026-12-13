@@ -12,6 +12,20 @@ This section contains upgrade guides for major versions.
 
 - ⬆️ [Upgrading to 8.0](v8.md) - From 7.x to 8.0
 - ⬆️ [Upgrading to 7.0](v7.md) - From 6.x to 7.0
+- ⬆️ Upgrading to 8.2 - From 8.1 to 8.2, below
+
+## ⬆️ Upgrading to 8.2
+
+8.2 needs `damienharper/auditor-doctrine-provider` 2.2 and no schema change.
+
+- **Entity stream** (`/audit/{entity}`): **Show older actions** loads the next actions below the list through a cursor
+  (`?after=`), instead of numbered pages (`?page=`, now ignored): a page costs the same at any depth. The header count
+  and the filter lists are cached with the activity graph (see the
+  [viewer](../viewer/index.md#entity-stream-auditentity)). A template that overrides `Audit/entity_stream.html.twig`
+  gets `actionCount`, `more`, `moreRoute` and `moreRouteParameters`; `paginator` is still passed, with a single page.
+- **`batch_size`** now defaults to `'auto'` in the Doctrine provider: audit entries are written with multi-row
+  `INSERT`s unless a `LifecycleEvent` listener runs after the auditor's subscriber (see
+  [batch_size](../configuration/index.md#batch_size)).
 
 ## 📋 Version Support
 
