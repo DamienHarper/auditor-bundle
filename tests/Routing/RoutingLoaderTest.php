@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\Routing;
 
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\McpController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\Routing\RoutingLoader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -49,7 +50,21 @@ final class RoutingLoaderTest extends TestCase
         yield 'array, no enabled key' => [[]];
     }
 
-    private function createRoutingLoader(mixed $viewerConfiguration): RoutingLoader
+    public function testMcpRouteHasItsOwnSwitch(): void
+    {
+        $routes = $this->createRoutingLoader(false, true)->load('.', 'auditor');
+
+        $this->assertSame([RoutingLoader::MCP_ROUTE], array_keys($routes->all()), 'The MCP endpoint does not depend on the viewer.');
+        $route = $routes->get(RoutingLoader::MCP_ROUTE);
+        $this->assertInstanceOf(Route::class, $route);
+        $this->assertSame('/audit/mcp', $route->getPath());
+        $this->assertSame(McpController::class, $route->getDefault('_controller'));
+        $this->assertSame(['GET', 'POST', 'DELETE'], $route->getMethods());
+
+        $this->assertSame(['dh_auditor_export', 'dh_auditor_list_audits', RoutingLoader::MCP_ROUTE], array_keys($this->createRoutingLoader(true, true)->load('.', 'auditor')->all()));
+    }
+
+    private function createRoutingLoader(mixed $viewerConfiguration, bool $mcpHttpEnabled = false): RoutingLoader
     {
         $attributeLoader = $this->createStub(AttributeClassLoader::class);
         $attributeLoader->method('load')->willReturnCallback(static function (mixed $class): RouteCollection {
@@ -63,6 +78,6 @@ final class RoutingLoaderTest extends TestCase
             return $collection;
         });
 
-        return new RoutingLoader($attributeLoader, ['viewer' => $viewerConfiguration]);
+        return new RoutingLoader($attributeLoader, ['viewer' => $viewerConfiguration], $mcpHttpEnabled);
     }
 }

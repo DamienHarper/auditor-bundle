@@ -43,6 +43,8 @@ final class RoutingControllersKernel extends Kernel
         $viewerEnabled = $this->viewerEnabled;
         $loader->load(static function (ContainerBuilder $container) use ($viewerEnabled): void {
             $container->loadFromExtension('dh_auditor', [
+                // the MCP endpoint has its own switch: these kernels test the viewer routes
+                'mcp' => ['enabled' => false],
                 'providers' => [
                     'doctrine' => ['viewer' => $viewerEnabled],
                 ],

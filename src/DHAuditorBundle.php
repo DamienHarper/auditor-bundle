@@ -14,6 +14,8 @@ use DH\Auditor\Contract\FieldLabelResolverInterface;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\EventSubscriber\AuditEventSubscriber;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Mcp\Options as McpOptions;
+use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\Auditor\Model\RetentionPolicy;
 use DH\Auditor\Provider\Doctrine\Auditing\Attribute\AttributeLoader;
 use DH\Auditor\Provider\Doctrine\Auditing\Root\ObjectIdentifier;
@@ -33,7 +35,9 @@ use DH\Auditor\Provider\Doctrine\Service\StorageService;
 use DH\Auditor\Provider\ProviderInterface;
 use DH\AuditorBundle\Attribute\AsChangeDescriber;
 use DH\AuditorBundle\Command\ClearActivityCacheCommand;
+use DH\AuditorBundle\Command\McpServerCommand;
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\McpController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\DependencyInjection\Compiler\DoctrineMiddlewareCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterChangeDescribersCompilerPass;
@@ -50,6 +54,7 @@ use DH\AuditorBundle\History\ObjectUrlResolverInterface;
 use DH\AuditorBundle\History\TranslatedFieldLabelResolver;
 use DH\AuditorBundle\History\ValueFormatter;
 use DH\AuditorBundle\History\ViewerObjectUrlResolver;
+use DH\AuditorBundle\Mcp\PhraserHistoryDescriber;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
 use DH\AuditorBundle\Retention\RetentionSchedule;
@@ -72,7 +77,10 @@ use DH\AuditorBundle\Viewer\HistoryRows;
 use DH\AuditorBundle\Viewer\ObjectExistence;
 use DH\AuditorBundle\Viewer\ObjectHistory;
 use DH\AuditorBundle\Viewer\Overview;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -158,6 +166,31 @@ class DHAuditorBundle extends AbstractBundle
             ->scalarNode('extra_data_provider')
             ->defaultNull()
             ->end()
+            ->arrayNode('mcp')
+            ->info('Read-only MCP server of the audit log (needs damienharper/auditor-mcp)')
+            ->canBeEnabled()
+            ->children()
+            ->integerNode('default_limit')->defaultValue(20)->min(1)->info('Entries per page when the client asks for none')->end()
+            ->integerNode('max_limit')->defaultValue(100)->min(1)->info('Most entries per page a client can ask for')->end()
+            ->integerNode('max_diff_entries')->defaultValue(500)->min(1)->info('Most entries diff_between reads for one comparison')->end()
+            ->integerNode('max_value_length')->defaultValue(500)->min(0)->info('Longer string values are truncated (0: never)')->end()
+            ->booleanNode('expose_ip')->defaultFalse()->info('Whether the IP address of the blame is returned')->end()
+            ->booleanNode('expose_username')->defaultTrue()->info('Whether user names are returned, or only user ids')->end()
+            ->booleanNode('expose_extra_data')->defaultFalse()->info('Whether the extra data of the entries is returned')->end()
+            ->arrayNode('redacted_fields')
+            ->info('Fields whose values are replaced with "[redacted]": "email" for every entity, "App\Entity\User::phone" for one; they cannot be searched by value')
+            ->scalarPrototype()->end()
+            ->end()
+            ->booleanNode('value_search')->defaultTrue()->info('Whether the tools can search the entries by the values of their fields')->end()
+            ->arrayNode('http')
+            ->info('Streamable HTTP endpoint, at "mcp" under the prefix of the "auditor" routes (needs symfony/psr-http-message-bridge and nyholm/psr7)')
+            ->canBeEnabled()
+            ->children()
+            ->scalarNode('required_role')->defaultValue('IS_AUTHENTICATED')->cannotBeEmpty()->info('Role or attribute the client must be granted')->end()
+            ->end()
+            ->end()
+            ->end()
+            ->end()
             ->arrayNode('providers')
             ->defaultValue([])
             ->useAttributeAsKey('name')
@@ -173,7 +206,7 @@ class DHAuditorBundle extends AbstractBundle
     }
 
     /**
-     * @param array{enabled: bool, timezone: string, user_provider: string, security_provider: string, anonymize_ip: bool, role_checker: string, extra_data_provider: ?string, providers: array<string, array<string, mixed>>} $config
+     * @param array{enabled: bool, timezone: string, user_provider: string, security_provider: string, anonymize_ip: bool, role_checker: string, extra_data_provider: ?string, mcp: array<string, mixed>&array{enabled: bool, http: array{enabled: bool, required_role: string}}, providers: array<string, array<string, mixed>>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -181,7 +214,7 @@ class DHAuditorBundle extends AbstractBundle
 
         // Auditor core configuration
         $auditorConfig = $config;
-        unset($auditorConfig['providers'], $auditorConfig['anonymize_ip']);
+        unset($auditorConfig['providers'], $auditorConfig['anonymize_ip'], $auditorConfig['mcp']);
         $builder->setParameter('dh_auditor.configuration', $auditorConfig);
 
         // Security provider, built-in or custom, wrapped to anonymize the client IP it returns when "anonymize_ip" is on
@@ -272,6 +305,74 @@ class DHAuditorBundle extends AbstractBundle
 
         // Bundle services
         $this->loadBundleServices($services);
+
+        $builder->setParameter('dh_auditor.mcp.http_enabled', $config['mcp']['enabled'] && $config['mcp']['http']['enabled']);
+        if ($config['mcp']['enabled']) {
+            $this->loadMcp($services, $builder, $config['mcp']);
+        }
+    }
+
+    /**
+     * Read-only MCP server: the tools on the Doctrine reader, the audit:mcp command and, when enabled, the HTTP endpoint.
+     *
+     * @param array<string, mixed>&array{enabled: bool, http: array{enabled: bool, required_role: string}} $config
+     */
+    private function loadMcp(ServicesConfigurator $services, ContainerBuilder $builder, array $config): void
+    {
+        if (!class_exists(AuditTools::class)) {
+            throw new InvalidConfigurationException('The MCP server needs the damienharper/auditor-mcp package: run "composer require damienharper/auditor-mcp", or set "dh_auditor.mcp.enabled" to false.');
+        }
+
+        if (!$builder->hasDefinition(Reader::class)) {
+            throw new InvalidConfigurationException('The MCP server reads through the Doctrine provider: configure "dh_auditor.providers.doctrine".');
+        }
+
+        $http = $config['http'];
+        unset($config['enabled'], $config['http']);
+
+        $services->set('dh_auditor.mcp.options', McpOptions::class)
+            ->factory([McpOptions::class, 'fromArray'])
+            ->args([$config])
+        ;
+
+        $services->set(PhraserHistoryDescriber::class)
+            ->args([new Reference(HistoryPhraser::class), new Reference('dh_auditor.mcp.options')])
+        ;
+
+        $services->set(AuditTools::class)
+            ->args([new Reference(Reader::class), new Reference('dh_auditor.mcp.options'), new Reference(PhraserHistoryDescriber::class)])
+        ;
+
+        $services->set(McpServerCommand::class)
+            ->args([
+                new Reference(AuditTools::class),
+                new Reference('security.user_providers', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                new Reference('security.token_storage', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ])
+            ->tag('console.command', ['command' => 'audit:mcp'])
+            ->tag('monolog.logger', ['channel' => 'auditor'])
+        ;
+
+        if (!$http['enabled']) {
+            return;
+        }
+
+        if (!class_exists(PsrHttpFactory::class) || !class_exists(Psr17Factory::class)) {
+            throw new InvalidConfigurationException('The HTTP endpoint of the MCP server needs symfony/psr-http-message-bridge and nyholm/psr7: run "composer require symfony/psr-http-message-bridge nyholm/psr7", or set "dh_auditor.mcp.http.enabled" to false.');
+        }
+
+        $services->set(McpController::class)
+            ->args([
+                new Reference(Auditor::class),
+                new Reference(AuditTools::class),
+                new Reference('security.authorization_checker', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                $http['required_role'],
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ])
+            ->tag('controller.service_arguments')
+            ->tag('monolog.logger', ['channel' => 'auditor'])
+        ;
     }
 
     /**
@@ -391,6 +492,7 @@ class DHAuditorBundle extends AbstractBundle
             ->args([
                 new Reference('routing.loader.attribute'),
                 '%dh_auditor.provider.doctrine.configuration%',
+                '%dh_auditor.mcp.http_enabled%',
             ])
             ->autoconfigure()
         ;

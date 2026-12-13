@@ -1,0 +1,4 @@
+dh_auditor:
+    mcp:
+        enabled: true
+        default_limit: 0
