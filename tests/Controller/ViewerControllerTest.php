@@ -1180,6 +1180,11 @@ final class ViewerControllerTest extends WebTestCase
         $this->client->request('GET', $url, ['type' => 'insert', 'user' => 'cached-user']);
         $this->assertSame(-1, $cached(['type' => 'bogus']), 'Nor are free types.');
         $this->assertSame(2, $cached(['type' => 'insert', 'user' => 'cached-user']), 'Known values are.');
+        foreach (['date_from' => '1 action', 'date_to' => '2 actions'] as $date => $actions) {
+            $crawler = $this->client->request('GET', $url, ['user' => 'cached-user', $date => '2030-01-04']);
+            $this->assertStringContainsString($actions, $crawler->filter('h1+p')->text(), $date);
+            $this->assertSame(-1, $cached(['user' => 'cached-user', $date => '2030-01-04']), 'Nor are periods.');
+        }
 
         $cache->clearCache(Comment::class);
         $crawler = $this->client->request('GET', $url);
@@ -1271,6 +1276,27 @@ final class ViewerControllerTest extends WebTestCase
 
         $this->client->request('GET', $src);
         $this->assertStringContainsString('<html', (string) $this->client->getResponse()->getContent(), 'Without the header, the page of the user.');
+    }
+
+    public function testTheDetailsOfALegacyActionOfATableBeingMigratedLoadWhenOpened(): void
+    {
+        $this->seedAction(Comment::class, null, '2030-01-03 10:00:00', [1_001]);
+        // a row not converted yet of a table being migrated to schema v2: its transaction is its transaction_hash
+        $table = $this->createReader()->getEntityAuditTableName(Comment::class);
+        $connection = $this->provider->getStorageServiceForEntity(Comment::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('ALTER TABLE '.$table.' ADD transaction_hash VARCHAR(40) DEFAULT NULL');
+        $connection->executeStatement('UPDATE '.$table." SET transaction_hash = 'legacy-action' WHERE object_id = '1001'");
+        $this->login(['ROLE_1']);
+
+        foreach (['/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment/1001', '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment'] as $url) {
+            $crawler = $this->client->request('GET', $url);
+            $src = (string) $crawler->filter('[data-dh-auditor-action="legacy-action"] [data-dh-auditor-details-src]')->attr('data-dh-auditor-details-src');
+            $this->assertStringContainsString('details=legacy-action', $src, $url);
+
+            $details = $this->client->request('GET', $src, [], [], ['HTTP_X_DH_AUDITOR_FRAGMENT' => '1']);
+            $this->assertResponseIsSuccessful($url);
+            $this->assertSame(['Comment #1001'], $details->filter('tbody td span[title]')->each(static fn (Crawler $cell): string => $cell->text()), $url);
+        }
     }
 
     public function testTheDetailsOfAnEntryWithoutTransactionAreRendered(): void

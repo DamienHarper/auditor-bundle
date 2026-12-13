@@ -141,9 +141,9 @@ its most recent entries. Since a page starts at the cursor instead of an offset,
 The header counts the actions the filters keep, and the filter lists (types, users, changed fields) are read from the
 audit table. Both are cached with the activity graph (same lifetime and tag, see [Caching](#caching)), the count of the
 whole stream shared with the audit index page: they may lag behind by up to the cache lifetime. A filtered count is
-cached only when its type, user and changed field are among the filter lists, so that free values in the URL do not
-fill the cache. Without the activity graph, with its cache disabled, or with a `read_scope`, they are read on every
-page load (not when older actions load).
+cached only when its type, user and changed field are among the filter lists and no period is set, so that free values
+in the URL do not fill the cache. Without the activity graph, with its cache disabled, or with a `read_scope`, they are
+read on every page load (not when older actions load).
 
 > [!NOTE]
 > Up to 8.1, the entity stream had numbered pages (`?page=`). Links with `page` now open the most recent actions.

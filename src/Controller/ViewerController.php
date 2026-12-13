@@ -20,6 +20,7 @@ use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\DateRangeFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\NullFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\RangeFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\TransactionIdFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\AuditorBundle\Enum\EntitySort;
@@ -569,7 +570,8 @@ final readonly class ViewerController
             // the details of an action of the history, loaded when they are opened
             $details = $this->detailsOf($request);
             if (null !== $details) {
-                $entries = $history->query($entity, $id, $filters, $timezone)->addFilter(new SimpleFilter(Query::TRANSACTION_ID, $details))->fetch(WholeActions::MAX_ENTRIES)->entries;
+                // by transaction_id, or the transaction_hash of the rows not converted yet of a table being migrated
+                $entries = $history->query($entity, $id, $filters, $timezone)->addFilter(new TransactionIdFilter($details))->fetch(WholeActions::MAX_ENTRIES)->entries;
 
                 return $this->renderDetails($details, $entries, $entity.':'.$id);
             }
@@ -695,8 +697,8 @@ final readonly class ViewerController
     /**
      * Number of actions of the entity stream, for its header: a pass over the matching audit entries (670 ms for
      * 1,000,000 of them on MySQL), kept in the activity cache. Without filters, the count of the home page is shared;
-     * with filters, it is cached only when every type, user and field asked for is one of the filter options, so that
-     * free values do not fill the cache with keys.
+     * with filters, it is cached only when every type, user and field asked for is one of the filter options and no
+     * period is set, so that free values do not fill the cache with keys.
      *
      * @param array<string, mixed>                                                                                                  $filters
      * @param array{types: array<string>, users: array<array{id: string, name: string}>, hasAnonymous: bool, fields: array<string>} $filterOptions
@@ -712,6 +714,11 @@ final readonly class ViewerController
         $filters = array_filter($filters, static fn (mixed $value): bool => null !== $value && '' !== $value);
         if ([] === $filters) {
             return $cache->getActionCount($entity, $count);
+        }
+
+        // a period keeps the count short, and its dates are free values
+        if (isset($filters['date_from']) || isset($filters['date_to'])) {
+            return $count();
         }
 
         $users = array_column($filterOptions['users'], 'id');

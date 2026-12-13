@@ -42,7 +42,7 @@ final readonly class ViewerAccessListener
      * Query parameters read by the viewer and the export: the others are only counted.
      */
     private const array KNOWN_PARAMETERS = [
-        'after', 'anonymize', 'attached', 'blame_id', 'date_from', 'date_to', 'day', 'entity', 'field', 'format', 'from',
+        'after', 'anonymize', 'attached', 'blame_id', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
         'id', 'on', 'origin', 'page', 'sort', 'to', 'type', 'user', 'what', 'when', 'who',
     ];
 
