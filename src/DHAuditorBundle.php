@@ -295,7 +295,7 @@ class DHAuditorBundle extends AbstractBundle
                 unset($providerConfig['retention']);
 
                 // The "integrity" block is flattened into the options of the provider; its schedule belongs to the bundle.
-                /** @var array{enabled: bool, signing_key: ?string, verify_keys: list<string>, checkpoint: array{schedule: ?string}} $integrityConfig */
+                /** @var array{enabled: bool|string, signing_key: ?string, verify_keys: list<string>|string, checkpoint: array{schedule: ?string}} $integrityConfig */
                 $integrityConfig = $providerConfig['integrity'];
                 $sealSchedule = $integrityConfig['checkpoint']['schedule'];
                 $providerConfig['integrity'] = $integrityConfig['enabled'];
@@ -964,9 +964,10 @@ class DHAuditorBundle extends AbstractBundle
 
     /**
      * Normalizes the "providers.doctrine.integrity" block (hash chain and signed checkpoints, disabled by default):
-     * "true" or "false" is the "enabled" key alone.
+     * "true" or "false" is the "enabled" key alone. An environment placeholder is left to the runtime: for "enabled"
+     * (and the shorthand), "checkpoint.schedule", and "verify_keys" as a whole (e.g. "%env(csv:AUDITOR_VERIFY_KEYS)%").
      *
-     * @return array{enabled: bool, signing_key: ?string, verify_keys: list<string>, checkpoint: array{schedule: ?string}}
+     * @return array{enabled: bool|string, signing_key: ?string, verify_keys: list<string>|string, checkpoint: array{schedule: ?string}}
      */
     private function normalizeIntegrityConfig(mixed $integrity): array
     {
@@ -975,7 +976,7 @@ class DHAuditorBundle extends AbstractBundle
             return $normalized;
         }
 
-        if (\is_bool($integrity)) {
+        if (\is_bool($integrity) || self::isEnvPlaceholder($integrity)) {
             $normalized['enabled'] = $integrity;
 
             return $normalized;
@@ -991,7 +992,7 @@ class DHAuditorBundle extends AbstractBundle
         }
 
         $enabled = $integrity['enabled'] ?? false;
-        if (!\is_bool($enabled)) {
+        if (!\is_bool($enabled) && !self::isEnvPlaceholder($enabled)) {
             throw new \InvalidArgumentException(\sprintf('The "integrity.enabled" option of the doctrine provider must be a boolean, %s given.', get_debug_type($enabled)));
         }
 
@@ -1006,20 +1007,28 @@ class DHAuditorBundle extends AbstractBundle
         $normalized['signing_key'] = $signingKey;
 
         $verifyKeys = $integrity['verify_keys'] ?? [];
-        if (\is_string($verifyKeys)) {
-            $verifyKeys = [$verifyKeys];
-        }
+        if (self::isEnvPlaceholder($verifyKeys)) {
+            // a list at runtime (csv, json…): checked by the provider configuration
+            $normalized['verify_keys'] = $verifyKeys;
+        } else {
+            if (\is_string($verifyKeys)) {
+                $verifyKeys = [$verifyKeys];
+            }
 
-        if (!\is_array($verifyKeys) || !array_is_list($verifyKeys)) {
-            throw new \InvalidArgumentException('The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.');
-        }
-
-        foreach ($verifyKeys as $verifyKey) {
-            if (!\is_string($verifyKey) || '' === $verifyKey) {
+            if (!\is_array($verifyKeys) || !array_is_list($verifyKeys)) {
                 throw new \InvalidArgumentException('The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.');
             }
 
-            $normalized['verify_keys'][] = $verifyKey;
+            $keys = [];
+            foreach ($verifyKeys as $verifyKey) {
+                if (!\is_string($verifyKey) || '' === $verifyKey) {
+                    throw new \InvalidArgumentException('The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.');
+                }
+
+                $keys[] = $verifyKey;
+            }
+
+            $normalized['verify_keys'] = $keys;
         }
 
         $checkpoint = $integrity['checkpoint'] ?? null;
@@ -1044,7 +1053,8 @@ class DHAuditorBundle extends AbstractBundle
             throw new \LogicException('Scheduled audit checkpoints require the Symfony Scheduler component and a cron expression parser: run "composer require symfony/scheduler dragonmantank/cron-expression".');
         }
 
-        if (!CronExpression::isValidExpression($schedule)) {
+        // an environment placeholder is read by the scheduler at runtime
+        if (!self::isEnvPlaceholder($schedule) && !CronExpression::isValidExpression($schedule)) {
             throw new \InvalidArgumentException(\sprintf('The "integrity.checkpoint.schedule" option of the doctrine provider must be a valid cron expression, "%s" given.', $schedule));
         }
 
@@ -1056,6 +1066,16 @@ class DHAuditorBundle extends AbstractBundle
         $normalized['checkpoint']['schedule'] = $schedule;
 
         return $normalized;
+    }
+
+    /**
+     * Whether a configuration value is the placeholder of an environment variable ("%env(…)%"), resolved at runtime.
+     *
+     * @phpstan-assert-if-true =string $value
+     */
+    private static function isEnvPlaceholder(mixed $value): bool
+    {
+        return \is_string($value) && 1 === preg_match('/^env_[0-9a-f]{16}_\w+_[0-9a-f]{32}$/', $value);
     }
 
     /**

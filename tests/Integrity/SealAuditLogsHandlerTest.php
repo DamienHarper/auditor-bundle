@@ -30,6 +30,8 @@ final class SealAuditLogsHandlerTest extends TestCase
 
     private ?string $signingKey = null;
 
+    private bool $authorChained = false;
+
     public function testEveryChainedTableIsSealedOnce(): void
     {
         $this->writeAuthorAndPost();
@@ -55,6 +57,28 @@ final class SealAuditLogsHandlerTest extends TestCase
         $this->assertCount(1, $logger->records('Audit table "{table}" already sealed.'));
     }
 
+    public function testATableThatCannotBeSealedDoesNotStopTheOthers(): void
+    {
+        $this->authorChained = true;
+        $this->rebuildProvider();
+        $this->writeAuthorAndPost();
+        $connection = $this->provider->getStorageServiceForEntity(Author::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
+        $logger = new MemoryLogger();
+
+        try {
+            new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
+            $this->fail('The failure of a table should be thrown.');
+        } catch (\Throwable $throwable) {
+            $this->assertNotInstanceOf(\LogicException::class, $throwable);
+        }
+
+        $errors = $logger->records('Audit table "{table}" could not be sealed: {error}');
+        $this->assertCount(1, $errors);
+        $this->assertSame($this->auditTable(Author::class), $errors[0]['context']['table']);
+        $this->assertCount(1, new IntegrityManager($this->provider)->getCheckpoints($this->auditTable(Post::class)), 'The other tables are sealed.');
+    }
+
     public function testSealingNeedsASigningKey(): void
     {
         $this->signingKey = null;
@@ -78,7 +102,7 @@ final class SealAuditLogsHandlerTest extends TestCase
     private function configureEntities(): void
     {
         $this->provider->getConfiguration()->setEntities([
-            Author::class => ['enabled' => true, 'integrity' => false],
+            Author::class => ['enabled' => true, 'integrity' => $this->authorChained],
             Post::class => ['enabled' => true],
         ]);
     }
@@ -86,7 +110,7 @@ final class SealAuditLogsHandlerTest extends TestCase
     private function rebuildProvider(): void
     {
         $this->tearDown();
-        $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration(['integrity' => true]));
+        $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration(['integrity' => true, 'integrity_signing_key' => $this->signingKey]));
         $this->configureEntities();
         $this->setupEntitySchemas();
         $this->setupAuditSchemas();

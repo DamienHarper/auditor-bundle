@@ -678,9 +678,15 @@ php bin/console messenger:consume scheduler_dh_auditor_integrity
 Notes:
 
 - A run seals every chained table whose last entry is not sealed yet, and logs one `info` message per table on the
-  `auditor` channel. Two runs never conflict: a checkpoint is written under the lock of its chain head.
-- The keys can be environment placeholders: they are checked when the provider is built. The other values (types,
-  allowed keys, cron expression, a schedule without `signing_key`) are checked when the container is built.
+  `auditor` channel. A table that cannot be sealed is logged as an `error` and the others are still sealed; the run
+  then fails, so that Messenger reports it. Two runs never conflict: a checkpoint is written under the lock of its
+  chain head.
+- Give `signing_key` through an environment variable or a Symfony secret: a literal value is written in the compiled
+  container (`var/cache`), where anyone who reads the cache could sign checkpoints.
+- Every value can be an environment placeholder, checked at runtime: `enabled` (and the shorthand) with
+  `%env(bool:…)%`, the keys, `checkpoint.schedule`, and `verify_keys` as a whole with `%env(csv:AUDITOR_VERIFY_KEYS)%`.
+  The other values (types, allowed keys, cron expression, a schedule without `signing_key`) are checked when the
+  container is built.
 - The provider options `integrity_signing_key` and `integrity_verify_keys` are set in this block only.
 
 ### Logging

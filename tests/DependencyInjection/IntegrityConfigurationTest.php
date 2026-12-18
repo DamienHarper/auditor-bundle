@@ -108,6 +108,43 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertSame(SignatureStatus::Valid, $signer->verify($rotated->sign($checkpoint)));
     }
 
+    public function testTheOptionsMayComeFromTheEnvironment(): void
+    {
+        $env = [
+            'AUDITOR_TEST_INTEGRITY' => 'true',
+            'AUDITOR_TEST_SIGNING_KEY' => 'YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIt8EEl8AFa+0fOhTrvh3IJT/lJjBTLG54SlzwpJ9oPpg==',
+            'AUDITOR_TEST_VERIFY_KEYS' => 'p/bfr484uJuozmSbWU+R5NAf3Ff5yUk99DteUKmYc2c=',
+            'AUDITOR_TEST_SCHEDULE' => '0 * * * *',
+        ];
+        foreach ($env as $name => $value) {
+            $_ENV[$name] = $_SERVER[$name] = $value;
+        }
+
+        try {
+            $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/env.yaml', withMessenger: true);
+
+            $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+            $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+            $this->assertTrue($configuration->isIntegrityEnabled(Post::class));
+            $signer = $configuration->getCheckpointSigner();
+            $this->assertInstanceOf(CheckpointSigner::class, $signer);
+            $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'));
+            $rotated = new CheckpointSigner('Y2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2On9t+vjzi4m6jOZJtZT5Hk0B/cV/nJST30O15QqZhzZw==');
+            $this->assertSame(SignatureStatus::Valid, $signer->verify($rotated->sign($checkpoint)), 'The verify keys of a csv variable are read.');
+            $this->assertArrayHasKey(IntegritySchedule::class, self::$definitions);
+
+            self::ensureKernelShutdown();
+            $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/env_shorthand.yaml', withMessenger: false);
+            $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+            $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+            $this->assertTrue($configuration->isIntegrityEnabled(Post::class));
+        } finally {
+            foreach (array_keys($env) as $name) {
+                unset($_ENV[$name], $_SERVER[$name]);
+            }
+        }
+    }
+
     public function testTheIntegrityCommandsAreRegistered(): void
     {
         $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/enabled.yaml', withMessenger: false);

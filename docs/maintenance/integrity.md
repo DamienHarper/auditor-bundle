@@ -18,8 +18,9 @@ explains how it works, its cost and the database requirements (isolation level).
 php bin/console audit:integrity:keygen
 ```
 
-The command prints a key pair: keep the secret key in a secret of the application, and the public key wherever the
-logs are verified.
+The command prints a key pair: keep the secret key in a secret of the application (an environment variable or a
+[Symfony secret](https://symfony.com/doc/current/configuration/secrets.html), never a literal value in the
+configuration, which would be written in the compiled container), and the public key wherever the logs are verified.
 
 ```yaml
 # config/packages/dh_auditor.yaml
@@ -78,7 +79,8 @@ dh_auditor:
 php bin/console messenger:consume scheduler_dh_auditor_integrity
 ```
 
-A table whose last entry is already sealed is left as it is; each seal is logged on the `auditor` channel. Without
+A table whose last entry is already sealed is left as it is; each seal is logged on the `auditor` channel, and a
+table that cannot be sealed as an error (the others are still sealed). Without
 the scheduler, run `audit:checkpoint` from cron.
 
 To replace the signing key, list the public key of the former one in `verify_keys`: the checkpoints it signed stay
