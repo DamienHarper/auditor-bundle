@@ -10,7 +10,8 @@ With `integrity` on, the Doctrine provider chains each entry of an audit table t
 hash, in the transaction that writes them, and checkpoints signed with an Ed25519 key seal the end of each chain.
 `audit:verify` reads the chains back and reports what does not match. It is **off by default**: the
 [Doctrine provider page](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/integrity)
-explains how it works, its cost and the database requirements (isolation level).
+explains how it works, its cost and the database requirements (isolation level). Turn it on for the tables
+whose history is evidence: see [When to use it](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#-when-to-use-it).
 
 ## 🔗 Enabling it
 
@@ -28,17 +29,18 @@ dh_auditor:
     providers:
         doctrine:
             entities:
-                App\Entity\Invoice: ~
-                App\Entity\Payment: ~
-                App\Entity\Session:
-                    integrity: false            # not chained
+                App\Entity\Invoice:
+                    integrity: true             # chained
+                App\Entity\Payment:
+                    integrity: true
+                App\Entity\Session: ~           # audited, not chained
             integrity:
-                enabled: true
                 signing_key: '%env(AUDITOR_SIGNING_KEY)%'
 ```
 
-An entity can also opt in alone, with `integrity: true` in its options or `#[Auditable(integrity: true)]`. Then add
-the columns and tables:
+`#[Auditable(integrity: true)]` on the class does the same. To chain every audited entity instead, set
+`integrity.enabled: true` (or `integrity: true`), and opt an entity out with `integrity: false` in its options. Then
+add the columns and tables:
 
 ```bash
 php bin/console audit:schema:update --force

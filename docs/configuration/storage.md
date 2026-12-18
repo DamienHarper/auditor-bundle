@@ -55,6 +55,12 @@ Store audits in a separate database from your entities.
 > 
 > Only use this when the trade-offs are acceptable.
 
+> [!NOTE]
+> A table with [integrity](../maintenance/integrity.md) on is always stored on the connection of the entity manager it
+> audits: the Doctrine provider refuses to chain a table that the storage mapper sends to another database. See
+> [Integrity and a dedicated storage](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#integrity-and-a-dedicated-storage)
+> for the tables that need both.
+
 ### Configuration
 
 #### 1️⃣ Configure Multiple Entity Managers
