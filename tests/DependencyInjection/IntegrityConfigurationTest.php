@@ -95,6 +95,19 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertArrayHasKey('messenger.transport.scheduler_'.IntegritySchedule::NAME, self::$definitions);
     }
 
+    public function testASingleVerifyKeyMayBeAString(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/verify_key_string.yaml', withMessenger: false);
+
+        $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+        $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+        $signer = $configuration->getCheckpointSigner();
+        $this->assertInstanceOf(CheckpointSigner::class, $signer);
+        $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'));
+        $rotated = new CheckpointSigner('Y2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2On9t+vjzi4m6jOZJtZT5Hk0B/cV/nJST30O15QqZhzZw==');
+        $this->assertSame(SignatureStatus::Valid, $signer->verify($rotated->sign($checkpoint)));
+    }
+
     public function testTheIntegrityCommandsAreRegistered(): void
     {
         $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/enabled.yaml', withMessenger: false);
@@ -136,6 +149,12 @@ final class IntegrityConfigurationTest extends KernelTestCase
         yield 'unknown option' => ['unknown_option', 'Unknown "integrity" option(s) "key" for the doctrine provider'];
 
         yield 'enabled not boolean' => ['enabled_not_boolean', 'The "integrity.enabled" option of the doctrine provider must be a boolean, string given.'];
+
+        yield 'signing key not a string' => ['signing_key_not_string', 'The "integrity.signing_key" option of the doctrine provider must be a base64 Ed25519 secret key (see "audit:integrity:keygen").'];
+
+        yield 'verify keys not a list' => ['verify_keys_not_list', 'The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.'];
+
+        yield 'checkpoint not an array' => ['checkpoint_not_array', 'The "integrity.checkpoint" option of the doctrine provider must be an array with a "schedule" key.'];
 
         yield 'invalid verify keys' => ['invalid_verify_keys', 'The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.'];
 
