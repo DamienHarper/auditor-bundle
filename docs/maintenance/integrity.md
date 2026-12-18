@@ -80,8 +80,8 @@ php bin/console messenger:consume scheduler_dh_auditor_integrity
 ```
 
 A table whose last entry is already sealed is left as it is; each seal is logged on the `auditor` channel, and a
-table that cannot be sealed as an error (the others are still sealed). Without
-the scheduler, run `audit:checkpoint` from cron.
+table that cannot be sealed as an error (the others are still sealed), as a table whose checkpoint is stored but whose
+`CheckpointCreatedEvent` listener failed. Without the scheduler, run `audit:checkpoint` from cron.
 
 To replace the signing key, list the public key of the former one in `verify_keys`: the checkpoints it signed stay
 valid.
@@ -112,6 +112,9 @@ final readonly class PublishCheckpoint
     }
 }
 ```
+
+A listener that fails does not undo the checkpoint: the command (or the code that made the checkpoint) gets a
+`DH\Auditor\Exception\CheckpointDispatchException`, whose `$checkpoint` is the stored checkpoint, to publish again.
 
 ## ✅ Verifying
 

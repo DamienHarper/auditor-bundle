@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\Integrity;
 
 use DH\Auditor\Event\CheckpointCreatedEvent;
+use DH\Auditor\Exception\CheckpointDispatchException;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\SignatureStatus;
@@ -85,7 +86,7 @@ final class SealAuditLogsHandlerTest extends TestCase
         $this->authorChained = true;
         $this->rebuildProvider();
         $this->writeAuthorAndPost();
-        $this->provider->getAuditor()->getEventDispatcher()->addListener(CheckpointCreatedEvent::class, static function (): void {
+        $this->provider->getAuditor()->getEventDispatcher()->addListener(CheckpointCreatedEvent::class, static function (): never {
             throw new \InvalidArgumentException('Unreachable storage.');
         });
         $logger = new MemoryLogger();
@@ -93,11 +94,18 @@ final class SealAuditLogsHandlerTest extends TestCase
         try {
             new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
             $this->fail('The failure should be thrown.');
-        } catch (\InvalidArgumentException $exception) {
-            $this->assertSame('Unreachable storage.', $exception->getMessage());
+        } catch (CheckpointDispatchException $checkpointDispatchException) {
+            $this->assertInstanceOf(\InvalidArgumentException::class, $checkpointDispatchException->getPrevious());
+            $this->assertSame('Unreachable storage.', $checkpointDispatchException->getPrevious()->getMessage());
         }
 
-        $this->assertCount(2, $logger->records('Audit table "{table}" could not be sealed: {error}'), 'Both tables were tried.');
+        $errors = $logger->records('Audit table "{table}" sealed up to entry {entry}, but a listener of CheckpointCreatedEvent failed: {error}');
+        $this->assertCount(2, $errors, 'Both tables were tried.');
+        $this->assertSame('Unreachable storage.', $errors[0]['context']['error']);
+        $this->assertSame([], $logger->records('Audit table "{table}" could not be sealed: {error}'), 'The checkpoints are stored.');
+        $manager = new IntegrityManager($this->provider);
+        $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Author::class)));
+        $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)));
     }
 
     public function testSealingNeedsASigningKey(): void

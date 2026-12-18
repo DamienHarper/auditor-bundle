@@ -678,8 +678,9 @@ php bin/console messenger:consume scheduler_dh_auditor_integrity
 Notes:
 
 - A run seals every chained table whose last entry is not sealed yet, and logs one `info` message per table on the
-  `auditor` channel. A table that cannot be sealed is logged as an `error` and the others are still sealed; the run
-  then fails, so that Messenger reports it. Two runs never conflict: a checkpoint is written under the lock of its
+  `auditor` channel. A table that cannot be sealed is logged as an `error` and the others are still sealed (so is a
+  table whose checkpoint is stored but whose `CheckpointCreatedEvent` listener failed); the run then fails, so that
+  Messenger reports it. Two runs never conflict: a checkpoint is written under the lock of its
   chain head.
 - Give `signing_key` through an environment variable or a Symfony secret: a literal value is written in the compiled
   container (`var/cache`), where anyone who reads the cache could sign checkpoints.

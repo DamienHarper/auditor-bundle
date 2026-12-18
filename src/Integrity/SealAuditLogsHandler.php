@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorBundle\Integrity;
 
+use DH\Auditor\Exception\CheckpointDispatchException;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Provider\Doctrine\Configuration;
@@ -55,6 +56,12 @@ final readonly class SealAuditLogsHandler
         foreach (array_keys($manager->getChainedTables()) as $auditTable) {
             try {
                 $checkpoint = $manager->seal($auditTable);
+            } catch (CheckpointDispatchException $checkpointDispatchException) {
+                // sealed: only its publication failed
+                $this->logger->error('Audit table "{table}" sealed up to entry {entry}, but a listener of CheckpointCreatedEvent failed: {error}', ['table' => $auditTable, 'entry' => $checkpointDispatchException->checkpoint->entryId, 'checkpoint' => $checkpointDispatchException->checkpoint->id, 'error' => $checkpointDispatchException->getPrevious()?->getMessage(), 'exception' => $checkpointDispatchException]);
+                $failure ??= $checkpointDispatchException;
+
+                continue;
             } catch (\Throwable $throwable) {
                 $this->logger->error('Audit table "{table}" could not be sealed: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;
