@@ -138,6 +138,15 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
             $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
             $this->assertTrue($configuration->isIntegrityEnabled(Post::class));
+
+            // one verify key in a variable
+            self::ensureKernelShutdown();
+            $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/env_single_key.yaml', withMessenger: false);
+            $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+            $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+            $signer = $configuration->getCheckpointSigner();
+            $this->assertInstanceOf(CheckpointSigner::class, $signer);
+            $this->assertSame(SignatureStatus::Valid, $signer->verify($rotated->sign($checkpoint)), 'A single verify key of a variable is read.');
         } finally {
             foreach (array_keys($env) as $name) {
                 unset($_ENV[$name], $_SERVER[$name]);

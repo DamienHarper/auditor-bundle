@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorBundle\Tests\Integrity;
 
+use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\SignatureStatus;
@@ -77,6 +78,26 @@ final class SealAuditLogsHandlerTest extends TestCase
         $this->assertCount(1, $errors);
         $this->assertSame($this->auditTable(Author::class), $errors[0]['context']['table']);
         $this->assertCount(1, new IntegrityManager($this->provider)->getCheckpoints($this->auditTable(Post::class)), 'The other tables are sealed.');
+    }
+
+    public function testAListenerThatFailsDoesNotStopTheOtherTables(): void
+    {
+        $this->authorChained = true;
+        $this->rebuildProvider();
+        $this->writeAuthorAndPost();
+        $this->provider->getAuditor()->getEventDispatcher()->addListener(CheckpointCreatedEvent::class, static function (): void {
+            throw new \InvalidArgumentException('Unreachable storage.');
+        });
+        $logger = new MemoryLogger();
+
+        try {
+            new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
+            $this->fail('The failure should be thrown.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertSame('Unreachable storage.', $exception->getMessage());
+        }
+
+        $this->assertCount(2, $logger->records('Audit table "{table}" could not be sealed: {error}'), 'Both tables were tried.');
     }
 
     public function testSealingNeedsASigningKey(): void

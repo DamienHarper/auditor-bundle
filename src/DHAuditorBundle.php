@@ -965,7 +965,8 @@ class DHAuditorBundle extends AbstractBundle
     /**
      * Normalizes the "providers.doctrine.integrity" block (hash chain and signed checkpoints, disabled by default):
      * "true" or "false" is the "enabled" key alone. An environment placeholder is left to the runtime: for "enabled"
-     * (and the shorthand), "checkpoint.schedule", and "verify_keys" as a whole (e.g. "%env(csv:AUDITOR_VERIFY_KEYS)%").
+     * (and the shorthand), "checkpoint.schedule", and "verify_keys" as a whole when its processor gives a list (e.g.
+     * "%env(csv:AUDITOR_VERIFY_KEYS)%"; any other placeholder is one key).
      *
      * @return array{enabled: bool|string, signing_key: ?string, verify_keys: list<string>|string, checkpoint: array{schedule: ?string}}
      */
@@ -1007,8 +1008,8 @@ class DHAuditorBundle extends AbstractBundle
         $normalized['signing_key'] = $signingKey;
 
         $verifyKeys = $integrity['verify_keys'] ?? [];
-        if (self::isEnvPlaceholder($verifyKeys)) {
-            // a list at runtime (csv, json…): checked by the provider configuration
+        if (self::isEnvPlaceholder($verifyKeys) && 1 === preg_match('/^env_[0-9a-f]{16}_(?:csv|json|shuffle|query_string)_/', $verifyKeys)) {
+            // a list at runtime: checked by the provider configuration
             $normalized['verify_keys'] = $verifyKeys;
         } else {
             if (\is_string($verifyKeys)) {

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Integrity;
 
 use DH\Auditor\Integrity\Checkpoint;
+use DH\Auditor\Integrity\CheckpointSigner;
+use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
 use DH\AuditorBundle\Tests\Integrity\SealAuditLogsHandlerTest;
@@ -41,14 +43,18 @@ final readonly class SealAuditLogsHandler
     #[AsMessageHandler]
     public function __invoke(SealAuditLogsMessage $message): void
     {
+        // without signing key, every table would fail the same way
+        $configuration = $this->provider->getConfiguration();
+        $signer = $configuration instanceof Configuration ? $configuration->getCheckpointSigner() : null;
+        if (!$signer instanceof CheckpointSigner || !$signer->canSign()) {
+            throw new \LogicException('Sealing an audit table needs the "integrity.signing_key" option: an unsigned seal proves nothing.');
+        }
+
         $manager = new IntegrityManager($this->provider);
         $failure = null;
         foreach (array_keys($manager->getChainedTables()) as $auditTable) {
             try {
                 $checkpoint = $manager->seal($auditTable);
-            } catch (\LogicException $exception) {
-                // the configuration (no signing key): every table would fail the same way
-                throw $exception;
             } catch (\Throwable $throwable) {
                 $this->logger->error('Audit table "{table}" could not be sealed: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;

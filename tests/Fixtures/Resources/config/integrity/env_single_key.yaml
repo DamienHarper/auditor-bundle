@@ -1,0 +1,8 @@
+dh_auditor:
+    providers:
+        doctrine:
+            entities:
+                DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post: ~
+            integrity:
+                enabled: '%env(bool:AUDITOR_TEST_INTEGRITY)%'
+                verify_keys: '%env(AUDITOR_TEST_VERIFY_KEYS)%'

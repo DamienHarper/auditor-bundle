@@ -684,9 +684,9 @@ Notes:
 - Give `signing_key` through an environment variable or a Symfony secret: a literal value is written in the compiled
   container (`var/cache`), where anyone who reads the cache could sign checkpoints.
 - Every value can be an environment placeholder, checked at runtime: `enabled` (and the shorthand) with
-  `%env(bool:…)%`, the keys, `checkpoint.schedule`, and `verify_keys` as a whole with `%env(csv:AUDITOR_VERIFY_KEYS)%`.
-  The other values (types, allowed keys, cron expression, a schedule without `signing_key`) are checked when the
-  container is built.
+  `%env(bool:…)%`, the keys, `checkpoint.schedule`, and `verify_keys`: the whole list with
+  `%env(csv:AUDITOR_VERIFY_KEYS)%` (or `json:`), one key with any other placeholder. The other values (types,
+  allowed keys, cron expression, a schedule without `signing_key`) are checked when the container is built.
 - The provider options `integrity_signing_key` and `integrity_verify_keys` are set in this block only.
 
 ### Logging
