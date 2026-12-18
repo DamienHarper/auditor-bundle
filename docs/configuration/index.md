@@ -54,6 +54,16 @@ dh_auditor:
                 verify_keys: []             # Former public keys still accepted when verifying
                 checkpoint:
                     schedule: ~             # Cron expression for scheduled seals (opt-in)
+                timestamp:
+                    authorities: []         # RFC 3161 authorities timestamping the checkpoints (URLs or services)
+                    trusted_certificates: [] # Root certificates (PEM files) the timestamps are verified with
+                    untrusted_certificates: [] # Intermediate certificates the timestamps do not include
+                anchor:
+                    path: ~                 # File the checkpoints are copied to (one JSON object per line)
+                    publishers: []          # Other CheckpointPublisherInterface services
+                verify:
+                    schedule: ~             # Cron expression for scheduled verifications (opt-in)
+                    from_last_seal: false   # Verify only the entries written since the last seal
 ```
 
 ## ⚙️ Global Options
@@ -634,6 +644,13 @@ database requirements and what each check detects are described in
 | `signing_key`         | `?string` | `~`     | Base64 Ed25519 secret key signing the checkpoints; without it, `audit:checkpoint` refuses to seal |
 | `verify_keys`         | `array`   | `[]`    | Base64 Ed25519 public keys of former signing keys, still accepted by `audit:verify` |
 | `checkpoint.schedule` | `?string` | `~`     | Cron expression (e.g. `'0 * * * *'`) sealing every chained table on a schedule; needs `signing_key` |
+| `timestamp.authorities` | `array` | `[]`    | RFC 3161 authorities timestamping each checkpoint: a URL, `{url, policy, name}`, or `{service}` (a `TimestampAuthorityInterface` service) |
+| `timestamp.trusted_certificates` | `array` | `[]` | PEM files of the root certificates of the authorities, to verify the timestamps |
+| `timestamp.untrusted_certificates` | `array` | `[]` | PEM files of intermediate certificates the timestamps do not include |
+| `anchor.path`         | `?string` | `~`     | File each checkpoint is appended to once committed (`NdjsonCheckpointLog`), compared by the scheduled verifications |
+| `anchor.publishers`   | `array`   | `[]`    | IDs of other `CheckpointPublisherInterface` services each checkpoint is published to |
+| `verify.schedule`     | `?string` | `~`     | Cron expression verifying every chained table on a schedule (`ChainVerifiedEvent` per table) |
+| `verify.from_last_seal` | `bool`  | `false` | Verify only the entries written since the last seal |
 
 `integrity: true` is the same as `integrity: { enabled: true }`.
 
@@ -665,10 +682,12 @@ Then create the integrity tables and columns, and check the chains at any time:
 ```bash
 php bin/console audit:schema:update --force
 php bin/console audit:verify            # exit code 1 when something was found
-php bin/console audit:checkpoint        # seal by hand
+php bin/console audit:checkpoint        # seal by hand (and timestamp)
+php bin/console audit:integrity:adopt   # chain the entries written before (optional, before the first seal)
 ```
 
-Scheduled seals need the same packages as scheduled pruning, and their own worker:
+Scheduled seals and verifications need the same packages as scheduled pruning, and their own worker (one for
+both):
 
 ```bash
 composer require symfony/scheduler symfony/messenger dragonmantank/cron-expression
@@ -688,7 +707,13 @@ Notes:
   `%env(bool:…)%`, the keys, `checkpoint.schedule`, and `verify_keys`: the whole list with
   `%env(csv:AUDITOR_VERIFY_KEYS)%` (or `json:`), one key with any other placeholder. The other values (types,
   allowed keys, cron expression, a schedule without `signing_key`) are checked when the container is built.
-- The provider options `integrity_signing_key` and `integrity_verify_keys` are set in this block only.
+- A scheduled verification logs one message per table on the `auditor` channel (`info`, or `error` with the first
+  violations) and dispatches a `ChainVerifiedEvent` with the report: a violation does not fail the run, a table that
+  cannot be read does.
+- The timestamp authorities given by URL need `symfony/http-client`, `psr/http-client` and `nyholm/psr7` (checked
+  when the container is built); they use the `http_client` service when there is one.
+- The provider options `integrity_signing_key`, `integrity_verify_keys` and `integrity_timestamp_*` are set in this
+  block only.
 
 ### Logging
 

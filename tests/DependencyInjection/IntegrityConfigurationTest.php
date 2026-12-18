@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace DH\AuditorBundle\Tests\DependencyInjection;
 
+use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Integrity\SignatureStatus;
+use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
+use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\AdoptAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\VerifyAuditLogsCommand;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Integrity\FakeTimestampAuthority;
 use DH\AuditorBundle\DHAuditorBundle;
+use DH\AuditorBundle\Integrity\CheckpointAnchorListener;
 use DH\AuditorBundle\Integrity\IntegritySchedule;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
+use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
+use DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -86,13 +95,63 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertSame(SignatureStatus::Valid, $signer->verify($rotated->sign($checkpoint)), 'The checkpoints of a verify key are accepted.');
 
         $this->assertArrayHasKey(IntegritySchedule::class, self::$definitions);
-        $this->assertSame(['0 * * * *'], self::$definitions[IntegritySchedule::class]['arguments']);
+        $this->assertSame(['0 * * * *', null], self::$definitions[IntegritySchedule::class]['arguments']);
+        $this->assertArrayNotHasKey(VerifyAuditLogsHandler::class, self::$definitions);
+        $this->assertSame([], $configuration->getTimestampAuthorities());
+        $this->assertFalse(self::getContainer()->has(CheckpointAnchorListener::class), 'Nothing is anchored without "anchor".');
         $this->assertSame([['name' => IntegritySchedule::NAME]], self::$definitions[IntegritySchedule::class]['tags']['scheduler.schedule_provider']);
 
         $this->assertArrayHasKey(SealAuditLogsHandler::class, self::$definitions);
         $this->assertArrayHasKey('messenger.message_handler', self::$definitions[SealAuditLogsHandler::class]['tags']);
         $this->assertSame([['channel' => 'auditor']], self::$definitions[SealAuditLogsHandler::class]['tags']['monolog.logger'] ?? null);
         $this->assertArrayHasKey('messenger.transport.scheduler_'.IntegritySchedule::NAME, self::$definitions);
+    }
+
+    public function testTimestampsAnchorAndVerificationAreWired(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/phase2.yaml', withMessenger: true);
+        $container = self::getContainer();
+
+        $configuration = $container->get(DoctrineProviderConfiguration::class);
+        $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+        $authorities = $configuration->getTimestampAuthorities();
+        $this->assertSame(['https://tsa.example.com/tsr', 'other', 'fake'], array_map(static fn (TimestampAuthorityInterface $authority): string => $authority->getName(), $authorities));
+        $this->assertInstanceOf(Rfc3161TimestampAuthority::class, $authorities[0]);
+        $this->assertInstanceOf(FakeTimestampAuthority::class, $authorities[2]);
+        $this->assertTrue($configuration->getTimestampVerifier()?->canVerifyAuthorities(), 'The trusted certificates are passed to the provider.');
+        $this->assertTrue($configuration->isIntegrityEnabled(Post::class), 'The other options are kept.');
+
+        $listener = $container->get(CheckpointAnchorListener::class);
+        $this->assertInstanceOf(CheckpointAnchorListener::class, $listener);
+        $path = $container->getParameter('kernel.project_dir').'/var/checkpoints.ndjson';
+        @unlink($path);
+
+        try {
+            $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'), id: 7);
+            $container->get('event_dispatcher')->dispatch(new CheckpointCreatedEvent($checkpoint));
+            $publisher = $container->get('app.memory_publisher');
+            $this->assertInstanceOf(MemoryCheckpointPublisher::class, $publisher);
+            $this->assertSame([$checkpoint], $publisher->published);
+            $this->assertSame([7], array_map(static fn (Checkpoint $copy): ?int => $copy->id, new NdjsonCheckpointLog($path)->read()), 'The checkpoint is appended to the file of "anchor.path".');
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(['*/5 * * * *', '0 3 * * *'], self::$definitions[IntegritySchedule::class]['arguments'], 'Seals and verifications share one schedule.');
+        $this->assertArrayHasKey(VerifyAuditLogsHandler::class, self::$definitions);
+        $this->assertTrue(self::$definitions[VerifyAuditLogsHandler::class]['arguments'][2], 'from_last_seal');
+        $this->assertSame('dh_auditor.integrity.anchor_log', (string) self::$definitions[VerifyAuditLogsHandler::class]['arguments'][3], 'The verification compares with the anchored copy.');
+        $this->assertSame([['channel' => 'auditor']], self::$definitions[VerifyAuditLogsHandler::class]['tags']['monolog.logger'] ?? null);
+    }
+
+    public function testAVerificationMayBeScheduledAlone(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/verify_only.yaml', withMessenger: true);
+
+        $this->assertSame([null, '0 3 * * *'], self::$definitions[IntegritySchedule::class]['arguments']);
+        $this->assertArrayNotHasKey(SealAuditLogsHandler::class, self::$definitions, 'No seal without "checkpoint.schedule" (nor signing key).');
+        $this->assertArrayHasKey(VerifyAuditLogsHandler::class, self::$definitions);
+        $this->assertNull(self::$definitions[VerifyAuditLogsHandler::class]['arguments'][3], 'No anchored copy without "anchor.path".');
     }
 
     public function testASingleVerifyKeyMayBeAString(): void
@@ -160,7 +219,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
 
         $this->assertInstanceOf(KernelInterface::class, self::$kernel);
         $application = new Application(self::$kernel);
-        foreach (['audit:verify' => VerifyAuditLogsCommand::class, 'audit:checkpoint' => CreateCheckpointCommand::class, 'audit:integrity:keygen' => GenerateIntegrityKeyCommand::class] as $name => $class) {
+        foreach (['audit:verify' => VerifyAuditLogsCommand::class, 'audit:checkpoint' => CreateCheckpointCommand::class, 'audit:integrity:keygen' => GenerateIntegrityKeyCommand::class, 'audit:integrity:adopt' => AdoptAuditLogsCommand::class] as $name => $class) {
             $command = $application->find($name);
             $this->assertInstanceOf($class, $command instanceof LazyCommand ? $command->getCommand() : $command);
         }
@@ -190,7 +249,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
      */
     public static function provideInvalidIntegrityConfigFailsAtContainerBuildCases(): iterable
     {
-        yield 'not an array' => ['not_an_array', 'The "integrity" option of the doctrine provider must be a boolean or an array with "enabled", "signing_key", "verify_keys" and/or "checkpoint" keys, string given.'];
+        yield 'not an array' => ['not_an_array', 'The "integrity" option of the doctrine provider must be a boolean or an array with "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and/or "verify" keys, string given.'];
 
         yield 'unknown option' => ['unknown_option', 'Unknown "integrity" option(s) "key" for the doctrine provider'];
 
@@ -207,6 +266,26 @@ final class IntegrityConfigurationTest extends KernelTestCase
         yield 'invalid cron expression' => ['invalid_schedule', 'The "integrity.checkpoint.schedule" option of the doctrine provider must be a valid cron expression, "every hour" given.'];
 
         yield 'flat provider option' => ['flat_signing_key', 'The "integrity_signing_key" option of the doctrine provider is set as "integrity.signing_key".'];
+
+        yield 'timestamp not an array' => ['timestamp_not_array', 'The "integrity.timestamp" option of the doctrine provider must be an array with "authorities", "trusted_certificates" and/or "untrusted_certificates" keys.'];
+
+        yield 'authority without url' => ['authority_without_url', 'A timestamp authority of the doctrine provider needs a "url" or a "service".'];
+
+        yield 'authority with a service and a url' => ['authority_service_and_url', 'A timestamp authority of the doctrine provider given as a "service" takes no other key: the service sets them.'];
+
+        yield 'invalid certificates' => ['invalid_certificates', 'The "integrity.timestamp.trusted_certificates" option of the doctrine provider must be a list of paths to PEM files.'];
+
+        yield 'anchor not an array' => ['anchor_not_array', 'The "integrity.anchor" option of the doctrine provider must be an array with "path" and/or "publishers" keys.'];
+
+        yield 'invalid publishers' => ['invalid_publishers', 'The "integrity.anchor.publishers" option of the doctrine provider must be a list of service IDs.'];
+
+        yield 'verify not an array' => ['verify_not_array', 'The "integrity.verify" option of the doctrine provider must be an array with "schedule" and/or "from_last_seal" keys.'];
+
+        yield 'from_last_seal not a boolean' => ['from_last_seal_not_boolean', 'The "integrity.verify.from_last_seal" option of the doctrine provider must be a boolean, string given.'];
+
+        yield 'invalid verify schedule' => ['invalid_verify_schedule', 'The "integrity.verify.schedule" option of the doctrine provider must be a valid cron expression, "every night" given.'];
+
+        yield 'flat timestamp authorities' => ['flat_timestamp_authorities', 'The "integrity_timestamp_authorities" option of the doctrine provider is set as "integrity.timestamp.authorities".'];
 
         yield 'schedule without signing key' => ['schedule_without_key', 'The "integrity.checkpoint.schedule" option of the doctrine provider needs "integrity.signing_key"'];
     }
@@ -260,7 +339,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $kernel->addTestCompilerPass(new class implements CompilerPassInterface {
                 public function process(ContainerBuilder $container): void
                 {
-                    foreach ([SealAuditLogsHandler::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME] as $id) {
+                    foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME] as $id) {
                         if ($container->hasDefinition($id)) {
                             $definition = $container->getDefinition($id);
                             IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags());

@@ -13,6 +13,7 @@ return RectorConfig::configure()
         RemoveUnusedPublicMethodParameterRector::class => [
             __DIR__.'/src/Retention/PruneAuditLogsHandler.php',
             __DIR__.'/src/Integrity/SealAuditLogsHandler.php',
+            __DIR__.'/src/Integrity/VerifyAuditLogsHandler.php',
         ],
     ])
     ->withPhpSets(php84: true)

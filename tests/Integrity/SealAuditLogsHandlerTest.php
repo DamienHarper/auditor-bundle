@@ -6,6 +6,7 @@ namespace DH\AuditorBundle\Tests\Integrity;
 
 use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Exception\CheckpointDispatchException;
+use DH\Auditor\Exception\TimestampException;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\SignatureStatus;
@@ -13,6 +14,7 @@ use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
 use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Integrity\FakeTimestampAuthority;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\DefaultSchemaSetupTrait;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
 use DH\AuditorBundle\Integrity\SealAuditLogsMessage;
@@ -33,6 +35,11 @@ final class SealAuditLogsHandlerTest extends TestCase
     private ?string $signingKey = null;
 
     private bool $authorChained = false;
+
+    /**
+     * @var list<FakeTimestampAuthority>
+     */
+    private array $authorities = [];
 
     public function testEveryChainedTableIsSealedOnce(): void
     {
@@ -108,6 +115,36 @@ final class SealAuditLogsHandlerTest extends TestCase
         $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)));
     }
 
+    public function testTheCheckpointsAreTimestamped(): void
+    {
+        $down = new FakeTimestampAuthority('down', fails: true);
+        $up = new FakeTimestampAuthority('up');
+        $this->authorities = [$down, $up];
+        $this->rebuildProvider();
+        $this->writeAuthorAndPost();
+        $logger = new MemoryLogger();
+
+        try {
+            new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
+            $this->fail('An authority that fails should fail the run.');
+        } catch (TimestampException $timestampException) {
+            $this->assertStringContainsString('down cannot be reached', $timestampException->getMessage());
+        }
+
+        $manager = new IntegrityManager($this->provider);
+        $checkpoint = $manager->getCheckpoints($this->auditTable(Post::class))[0];
+        $this->assertTrue($checkpoint->isTimestampedBy('up'), 'The other authorities timestamp the checkpoint.');
+        $this->assertFalse($checkpoint->isTimestampedBy('down'));
+        $this->assertCount(1, $logger->records('The checkpoints of audit table "{table}" could not all be timestamped: {error}'));
+        $this->assertCount(1, $logger->records('{count} checkpoint(s) of audit table "{table}" timestamped.'));
+
+        // The next run, with nothing new to seal, timestamps what the last one could not.
+        $down->fails = false;
+        new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
+        $this->assertTrue($manager->getCheckpoints($this->auditTable(Post::class))[0]->isTimestampedBy('down'));
+        $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)));
+    }
+
     public function testSealingNeedsASigningKey(): void
     {
         $this->signingKey = null;
@@ -139,7 +176,7 @@ final class SealAuditLogsHandlerTest extends TestCase
     private function rebuildProvider(): void
     {
         $this->tearDown();
-        $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration(['integrity' => true, 'integrity_signing_key' => $this->signingKey]));
+        $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration(['integrity' => true, 'integrity_signing_key' => $this->signingKey, 'integrity_timestamp_authorities' => $this->authorities]));
         $this->configureEntities();
         $this->setupEntitySchemas();
         $this->setupAuditSchemas();

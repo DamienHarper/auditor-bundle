@@ -16,7 +16,8 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Seals every chained audit table with a signed checkpoint of its last entry, as "audit:checkpoint" does.
+ * Seals every chained audit table with a signed checkpoint of its last entry, then timestamps its checkpoints, as
+ * "audit:checkpoint" does.
  *
  * A table whose last entry is already sealed is left as it is. Two runs never conflict: the checkpoint of a table
  * is written under the lock of its chain head.
@@ -74,10 +75,37 @@ final readonly class SealAuditLogsHandler
             } else {
                 $this->logger->info('Audit table "{table}" already sealed.', ['table' => $auditTable]);
             }
+
+            $failure ??= $this->timestamp($manager, $auditTable);
         }
 
         if ($failure instanceof \Throwable) {
             throw $failure;
         }
+    }
+
+    /**
+     * Timestamps the checkpoints of the table that an authority has not timestamped yet (this one, and those an
+     * earlier run could not timestamp); returns the first failure.
+     */
+    private function timestamp(IntegrityManager $manager, string $auditTable): ?\Throwable
+    {
+        try {
+            [$timestamped, $failures] = $manager->timestamp($auditTable);
+        } catch (\Throwable $throwable) {
+            $this->logger->error('The checkpoints of audit table "{table}" could not be timestamped: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
+
+            return $throwable;
+        }
+
+        if ([] !== $timestamped) {
+            $this->logger->info('{count} checkpoint(s) of audit table "{table}" timestamped.', ['table' => $auditTable, 'count' => \count($timestamped)]);
+        }
+
+        foreach ($failures as $timestampFailure) {
+            $this->logger->error('The checkpoints of audit table "{table}" could not all be timestamped: {error}', ['table' => $auditTable, 'error' => $timestampFailure->getMessage(), 'exception' => $timestampFailure]);
+        }
+
+        return $failures[0] ?? null;
     }
 }

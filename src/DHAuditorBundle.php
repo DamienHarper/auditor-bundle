@@ -11,9 +11,12 @@ use DH\Auditor\Blame\BlameContextStack;
 use DH\Auditor\Configuration;
 use DH\Auditor\Contract\DiffLabelResolverInterface;
 use DH\Auditor\Contract\FieldLabelResolverInterface;
+use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\EventSubscriber\AuditEventSubscriber;
 use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
+use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
 use DH\Auditor\Mcp\Options as McpOptions;
 use DH\Auditor\Mcp\Tool\AuditTools;
 use DH\Auditor\Model\RetentionPolicy;
@@ -21,6 +24,7 @@ use DH\Auditor\Provider\Doctrine\Auditing\Attribute\AttributeLoader;
 use DH\Auditor\Provider\Doctrine\Auditing\Root\ObjectIdentifier;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\AdoptAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CleanAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\ExportAuditLogsCommand;
@@ -57,8 +61,10 @@ use DH\AuditorBundle\History\ObjectUrlResolverInterface;
 use DH\AuditorBundle\History\TranslatedFieldLabelResolver;
 use DH\AuditorBundle\History\ValueFormatter;
 use DH\AuditorBundle\History\ViewerObjectUrlResolver;
+use DH\AuditorBundle\Integrity\CheckpointAnchorListener;
 use DH\AuditorBundle\Integrity\IntegritySchedule;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
+use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
 use DH\AuditorBundle\Mcp\PhraserHistoryDescriber;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
@@ -82,7 +88,10 @@ use DH\AuditorBundle\Viewer\HistoryRows;
 use DH\AuditorBundle\Viewer\ObjectExistence;
 use DH\AuditorBundle\Viewer\ObjectHistory;
 use DH\AuditorBundle\Viewer\Overview;
+use Http\Discovery\Psr17Factory as DiscoveryPsr17Factory;
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -93,6 +102,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\HttpClient\Psr18Client;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
@@ -100,6 +110,16 @@ use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
 
 /**
+ * @phpstan-type IntegrityConfig array{
+ *     enabled: bool|string,
+ *     signing_key: ?string,
+ *     verify_keys: list<string>|string,
+ *     checkpoint: array{schedule: ?string},
+ *     timestamp: array{authorities: list<array{url: ?string, policy: ?string, name: ?string, service: ?string}>, trusted_certificates: list<string>, untrusted_certificates: list<string>},
+ *     anchor: array{path: ?string, publishers: list<string>},
+ *     verify: array{schedule: ?string, from_last_seal: bool},
+ * }
+ *
  * @see Tests\DHAuditorBundleTest
  */
 class DHAuditorBundle extends AbstractBundle
@@ -110,6 +130,9 @@ class DHAuditorBundle extends AbstractBundle
     public const array NESTED_INTEGRITY_OPTIONS = [
         'integrity_signing_key' => 'signing_key',
         'integrity_verify_keys' => 'verify_keys',
+        'integrity_timestamp_authorities' => 'timestamp.authorities',
+        'integrity_timestamp_trusted_certificates' => 'timestamp.trusted_certificates',
+        'integrity_timestamp_untrusted_certificates' => 'timestamp.untrusted_certificates',
     ];
 
     /**
@@ -287,7 +310,7 @@ class DHAuditorBundle extends AbstractBundle
             // Scheduled pruning settings belong to the bundle, not to the provider configuration; the options of
             // CALLABLE_SERVICE_OPTIONS are services, set on the provider configuration by method calls.
             $retentionConfig = null;
-            $sealSchedule = null;
+            $integrityConfig = null;
             $callableServices = [];
             if ('doctrine' === $providerName) {
                 /** @var array{schedule: ?string, default_max_age: ?string} $retentionConfig */
@@ -295,12 +318,13 @@ class DHAuditorBundle extends AbstractBundle
                 unset($providerConfig['retention']);
 
                 // The "integrity" block is flattened into the options of the provider; its schedule belongs to the bundle.
-                /** @var array{enabled: bool|string, signing_key: ?string, verify_keys: list<string>|string, checkpoint: array{schedule: ?string}} $integrityConfig */
+                /** @var IntegrityConfig $integrityConfig */
                 $integrityConfig = $providerConfig['integrity'];
-                $sealSchedule = $integrityConfig['checkpoint']['schedule'];
                 $providerConfig['integrity'] = $integrityConfig['enabled'];
                 $providerConfig['integrity_signing_key'] = $integrityConfig['signing_key'];
                 $providerConfig['integrity_verify_keys'] = $integrityConfig['verify_keys'];
+                $providerConfig['integrity_timestamp_trusted_certificates'] = $integrityConfig['timestamp']['trusted_certificates'];
+                $providerConfig['integrity_timestamp_untrusted_certificates'] = $integrityConfig['timestamp']['untrusted_certificates'];
 
                 foreach (array_keys(self::CALLABLE_SERVICE_OPTIONS) as $option) {
                     $serviceId = $providerConfig[$option] ?? null;
@@ -316,10 +340,12 @@ class DHAuditorBundle extends AbstractBundle
 
             if ('doctrine' === $providerName) {
                 /** @var array{storage_services: list<string>, auditing_services: list<string>, viewer: array<string, mixed>|bool} $providerConfig */
-                $this->loadDoctrineProvider($services, $builder, $providerConfig, $callableServices);
                 \assert(null !== $retentionConfig);
+                $this->loadDoctrineProvider($services, $builder, $providerConfig, $callableServices);
+                $this->loadTimestampAuthorities($services, $builder, $integrityConfig['timestamp']['authorities']);
                 $this->loadScheduledRetention($services, $retentionConfig);
-                $this->loadScheduledSeal($services, $sealSchedule);
+                $this->loadCheckpointAnchor($services, $integrityConfig['anchor']);
+                $this->loadScheduledIntegrity($services, $integrityConfig['checkpoint']['schedule'], $integrityConfig['verify'], $integrityConfig['anchor']['path']);
                 // The alias dh_auditor.provider.doctrine is defined by loadDoctrineProvider(),
                 // so we can register a named argument alias here.
                 $builder->registerAliasForArgument('dh_auditor.provider.doctrine', ProviderInterface::class, 'doctrineProvider');
@@ -574,6 +600,11 @@ class DHAuditorBundle extends AbstractBundle
 
         $services->set(GenerateIntegrityKeyCommand::class)
             ->tag('console.command', ['command' => 'audit:integrity:keygen'])
+        ;
+
+        $services->set(AdoptAuditLogsCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:integrity:adopt'])
         ;
 
         // Identifier of an entity as the audit tables store it (object_id, root_id)
@@ -941,23 +972,111 @@ class DHAuditorBundle extends AbstractBundle
         ;
     }
 
-    private function loadScheduledSeal(ServicesConfigurator $services, ?string $schedule): void
+    /**
+     * The timestamp authorities are services: they are given to the provider configuration as an argument, beside the
+     * options of the "dh_auditor.provider.doctrine.configuration" parameter.
+     *
+     * @param list<array{url: ?string, policy: ?string, name: ?string, service: ?string}> $authorities
+     */
+    private function loadTimestampAuthorities(ServicesConfigurator $services, ContainerBuilder $builder, array $authorities): void
     {
-        if (null === $schedule) {
+        if ([] === $authorities) {
             return;
         }
 
-        $services->set(SealAuditLogsHandler::class)
-            ->args([
-                new Reference(DoctrineProvider::class),
-                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
-            ])
-            ->tag('messenger.message_handler')
-            ->tag('monolog.logger', ['channel' => 'auditor'])
+        $references = [];
+        foreach ($authorities as $index => $authority) {
+            if (null !== $authority['service']) {
+                $references[] = new Reference($authority['service']);
+
+                continue;
+            }
+
+            if (!$builder->hasDefinition('dh_auditor.integrity.timestamp_client')) {
+                // a PSR-18 client on the HTTP client of the application, when there is one
+                $services->set('dh_auditor.integrity.timestamp_client', Psr18Client::class)
+                    ->args([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE)])
+                ;
+            }
+
+            $client = new Reference('dh_auditor.integrity.timestamp_client');
+            $id = 'dh_auditor.integrity.timestamp_authority.'.$index;
+            $services->set($id, Rfc3161TimestampAuthority::class)
+                ->args([$authority['url'], $client, $client, $client, $authority['policy'], $authority['name']])
+            ;
+            $references[] = new Reference($id);
+        }
+
+        /** @var array<string, mixed> $options */
+        $options = $builder->getParameter('dh_auditor.provider.doctrine.configuration');
+        $builder->getDefinition(DoctrineProviderConfiguration::class)
+            ->setArgument(0, [...$options, 'integrity_timestamp_authorities' => $references])
         ;
+    }
+
+    /**
+     * Copies each checkpoint, once committed, to the file of "integrity.anchor.path" and to the publishers.
+     *
+     * @param array{path: ?string, publishers: list<string>} $config
+     */
+    private function loadCheckpointAnchor(ServicesConfigurator $services, array $config): void
+    {
+        $publishers = array_map(static fn (string $publisher): Reference => new Reference($publisher), $config['publishers']);
+        if (null !== $config['path']) {
+            $services->set('dh_auditor.integrity.anchor_log', NdjsonCheckpointLog::class)
+                ->args([$config['path']])
+            ;
+            array_unshift($publishers, new Reference('dh_auditor.integrity.anchor_log'));
+        }
+
+        if ([] === $publishers) {
+            return;
+        }
+
+        $services->set(CheckpointAnchorListener::class)
+            ->args([$publishers])
+            ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => '__invoke'])
+        ;
+    }
+
+    /**
+     * Scheduled seals ("checkpoint.schedule") and verifications ("verify.schedule"), on one schedule.
+     *
+     * @param array{schedule: ?string, from_last_seal: bool} $verify
+     */
+    private function loadScheduledIntegrity(ServicesConfigurator $services, ?string $sealSchedule, array $verify, ?string $anchorPath): void
+    {
+        if (null === $sealSchedule && null === $verify['schedule']) {
+            return;
+        }
+
+        if (null !== $sealSchedule) {
+            $services->set(SealAuditLogsHandler::class)
+                ->args([
+                    new Reference(DoctrineProvider::class),
+                    new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                ])
+                ->tag('messenger.message_handler')
+                ->tag('monolog.logger', ['channel' => 'auditor'])
+            ;
+        }
+
+        if (null !== $verify['schedule']) {
+            $services->set(VerifyAuditLogsHandler::class)
+                ->args([
+                    new Reference(DoctrineProvider::class),
+                    new Reference('event_dispatcher'),
+                    $verify['from_last_seal'],
+                    null === $anchorPath ? null : new Reference('dh_auditor.integrity.anchor_log'),
+                    new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                ])
+                ->tag('messenger.message_handler')
+                ->tag('monolog.logger', ['channel' => 'auditor'])
+            ;
+        }
 
         $services->set(IntegritySchedule::class)
-            ->args([$schedule])
+            ->args([$sealSchedule, $verify['schedule']])
             ->tag('scheduler.schedule_provider', ['name' => IntegritySchedule::NAME])
         ;
     }
@@ -968,11 +1087,19 @@ class DHAuditorBundle extends AbstractBundle
      * (and the shorthand), "checkpoint.schedule", and "verify_keys" as a whole when its processor gives a list (e.g.
      * "%env(csv:AUDITOR_VERIFY_KEYS)%"; any other placeholder is one key).
      *
-     * @return array{enabled: bool|string, signing_key: ?string, verify_keys: list<string>|string, checkpoint: array{schedule: ?string}}
+     * @return IntegrityConfig
      */
     private function normalizeIntegrityConfig(mixed $integrity): array
     {
-        $normalized = ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'checkpoint' => ['schedule' => null]];
+        $normalized = [
+            'enabled' => false,
+            'signing_key' => null,
+            'verify_keys' => [],
+            'checkpoint' => ['schedule' => null],
+            'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []],
+            'anchor' => ['path' => null, 'publishers' => []],
+            'verify' => ['schedule' => null, 'from_last_seal' => false],
+        ];
         if (null === $integrity) {
             return $normalized;
         }
@@ -984,12 +1111,12 @@ class DHAuditorBundle extends AbstractBundle
         }
 
         if (!\is_array($integrity)) {
-            throw new \InvalidArgumentException(\sprintf('The "integrity" option of the doctrine provider must be a boolean or an array with "enabled", "signing_key", "verify_keys" and/or "checkpoint" keys, %s given.', get_debug_type($integrity)));
+            throw new \InvalidArgumentException(\sprintf('The "integrity" option of the doctrine provider must be a boolean or an array with "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor" and/or "verify" keys, %s given.', get_debug_type($integrity)));
         }
 
         $unknownKeys = array_diff(array_keys($integrity), array_keys($normalized));
         if ([] !== $unknownKeys) {
-            throw new \InvalidArgumentException(\sprintf('Unknown "integrity" option(s) "%s" for the doctrine provider; allowed options are "enabled", "signing_key", "verify_keys", "checkpoint".', implode('", "', $unknownKeys)));
+            throw new \InvalidArgumentException(\sprintf('Unknown "integrity" option(s) "%s" for the doctrine provider; allowed options are "enabled", "signing_key", "verify_keys", "checkpoint", "timestamp", "anchor", "verify".', implode('", "', $unknownKeys)));
         }
 
         $enabled = $integrity['enabled'] ?? false;
@@ -1033,40 +1160,170 @@ class DHAuditorBundle extends AbstractBundle
         }
 
         $checkpoint = $integrity['checkpoint'] ?? null;
-        if (null === $checkpoint) {
-            return $normalized;
+        if (null !== $checkpoint) {
+            if (!\is_array($checkpoint) || [] !== array_diff(array_keys($checkpoint), ['schedule'])) {
+                throw new \InvalidArgumentException('The "integrity.checkpoint" option of the doctrine provider must be an array with a "schedule" key.');
+            }
+
+            $schedule = $this->normalizeIntegritySchedule($checkpoint['schedule'] ?? null, 'checkpoint', 'Scheduled audit checkpoints');
+
+            // A seal needs a signing key: refuse the schedule here rather than at its first run.
+            if (null !== $schedule && null === $signingKey) {
+                throw new \InvalidArgumentException('The "integrity.checkpoint.schedule" option of the doctrine provider needs "integrity.signing_key": checkpoints are signed.');
+            }
+
+            $normalized['checkpoint']['schedule'] = $schedule;
         }
 
-        if (!\is_array($checkpoint) || [] !== array_diff(array_keys($checkpoint), ['schedule'])) {
-            throw new \InvalidArgumentException('The "integrity.checkpoint" option of the doctrine provider must be an array with a "schedule" key.');
+        $normalized['timestamp'] = $this->normalizeIntegrityTimestampConfig($integrity['timestamp'] ?? null);
+        $normalized['anchor'] = $this->normalizeIntegrityAnchorConfig($integrity['anchor'] ?? null);
+
+        $verify = $integrity['verify'] ?? null;
+        if (null !== $verify) {
+            if (!\is_array($verify) || [] !== array_diff(array_keys($verify), ['schedule', 'from_last_seal'])) {
+                throw new \InvalidArgumentException('The "integrity.verify" option of the doctrine provider must be an array with "schedule" and/or "from_last_seal" keys.');
+            }
+
+            $fromLastSeal = $verify['from_last_seal'] ?? false;
+            if (!\is_bool($fromLastSeal)) {
+                throw new \InvalidArgumentException(\sprintf('The "integrity.verify.from_last_seal" option of the doctrine provider must be a boolean, %s given.', get_debug_type($fromLastSeal)));
+            }
+
+            $normalized['verify'] = [
+                'schedule' => $this->normalizeIntegritySchedule($verify['schedule'] ?? null, 'verify', 'Scheduled audit verifications'),
+                'from_last_seal' => $fromLastSeal,
+            ];
         }
 
-        $schedule = $checkpoint['schedule'] ?? null;
+        return $normalized;
+    }
+
+    /**
+     * Checks the cron expression of "integrity.checkpoint.schedule" or "integrity.verify.schedule".
+     */
+    private function normalizeIntegritySchedule(mixed $schedule, string $block, string $feature): ?string
+    {
         if (null === $schedule) {
-            return $normalized;
+            return null;
         }
 
         if (!\is_string($schedule) || '' === mb_trim($schedule)) {
-            throw new \InvalidArgumentException('The "integrity.checkpoint.schedule" option of the doctrine provider must be a cron expression (e.g. "0 * * * *").');
+            throw new \InvalidArgumentException(\sprintf('The "integrity.%s.schedule" option of the doctrine provider must be a cron expression (e.g. "0 * * * *").', $block));
         }
 
         if (!class_exists(RecurringMessage::class) || !class_exists(CronExpression::class)) {
-            throw new \LogicException('Scheduled audit checkpoints require the Symfony Scheduler component and a cron expression parser: run "composer require symfony/scheduler dragonmantank/cron-expression".');
+            throw new \LogicException(\sprintf('%s require the Symfony Scheduler component and a cron expression parser: run "composer require symfony/scheduler dragonmantank/cron-expression".', $feature));
         }
 
         // an environment placeholder is read by the scheduler at runtime
         if (!self::isEnvPlaceholder($schedule) && !CronExpression::isValidExpression($schedule)) {
-            throw new \InvalidArgumentException(\sprintf('The "integrity.checkpoint.schedule" option of the doctrine provider must be a valid cron expression, "%s" given.', $schedule));
+            throw new \InvalidArgumentException(\sprintf('The "integrity.%s.schedule" option of the doctrine provider must be a valid cron expression, "%s" given.', $block, $schedule));
         }
 
-        // A seal needs a signing key: refuse the schedule here rather than at its first run.
-        if (null === $signingKey) {
-            throw new \InvalidArgumentException('The "integrity.checkpoint.schedule" option of the doctrine provider needs "integrity.signing_key": checkpoints are signed.');
+        return $schedule;
+    }
+
+    /**
+     * Normalizes "integrity.timestamp": the RFC 3161 authorities (a URL, "{url, policy, name}" or "{service}") and the
+     * certificates their tokens are verified with.
+     *
+     * @return array{authorities: list<array{url: ?string, policy: ?string, name: ?string, service: ?string}>, trusted_certificates: list<string>, untrusted_certificates: list<string>}
+     */
+    private function normalizeIntegrityTimestampConfig(mixed $timestamp): array
+    {
+        $normalized = ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []];
+        if (null === $timestamp) {
+            return $normalized;
         }
 
-        $normalized['checkpoint']['schedule'] = $schedule;
+        if (!\is_array($timestamp) || [] !== array_diff(array_keys($timestamp), array_keys($normalized))) {
+            throw new \InvalidArgumentException('The "integrity.timestamp" option of the doctrine provider must be an array with "authorities", "trusted_certificates" and/or "untrusted_certificates" keys.');
+        }
+
+        $authorities = $timestamp['authorities'] ?? [];
+        if (!\is_array($authorities) || !array_is_list($authorities)) {
+            throw new \InvalidArgumentException('The "integrity.timestamp.authorities" option of the doctrine provider must be a list of URLs, of "{url, policy, name}" or of "{service}".');
+        }
+
+        foreach ($authorities as $authority) {
+            if (\is_string($authority)) {
+                $authority = ['url' => $authority];
+            }
+
+            if (!\is_array($authority) || [] !== array_diff(array_keys($authority), ['url', 'policy', 'name', 'service'])) {
+                throw new \InvalidArgumentException('The "integrity.timestamp.authorities" option of the doctrine provider must be a list of URLs, of "{url, policy, name}" or of "{service}".');
+            }
+
+            $entry = ['url' => null, 'policy' => null, 'name' => null, 'service' => null];
+            foreach (array_keys($entry) as $key) {
+                $value = $authority[$key] ?? null;
+                if (null !== $value && (!\is_string($value) || '' === $value)) {
+                    throw new \InvalidArgumentException(\sprintf('The "%s" of a timestamp authority of the doctrine provider must be a non-empty string.', $key));
+                }
+
+                $entry[$key] = $value;
+            }
+
+            if (null !== $entry['service']) {
+                if (null !== $entry['url'] || null !== $entry['policy'] || null !== $entry['name']) {
+                    throw new \InvalidArgumentException('A timestamp authority of the doctrine provider given as a "service" takes no other key: the service sets them.');
+                }
+
+                $entry['service'] = mb_ltrim($entry['service'], '@');
+            } elseif (null === $entry['url']) {
+                throw new \InvalidArgumentException('A timestamp authority of the doctrine provider needs a "url" or a "service".');
+            } elseif (!interface_exists(ClientInterface::class) || !interface_exists(RequestFactoryInterface::class) || !class_exists(Psr18Client::class) || (!class_exists(Psr17Factory::class) && !class_exists(DiscoveryPsr17Factory::class))) {
+                throw new \LogicException('Timestamp authorities given by URL need a PSR-18 client: run "composer require symfony/http-client psr/http-client nyholm/psr7".');
+            }
+
+            $normalized['authorities'][] = $entry;
+        }
+
+        foreach (['trusted_certificates', 'untrusted_certificates'] as $key) {
+            $certificates = $timestamp[$key] ?? [];
+            if (\is_string($certificates)) {
+                $certificates = [$certificates];
+            }
+
+            if (!\is_array($certificates) || !array_is_list($certificates) || [] !== array_filter($certificates, static fn (mixed $certificate): bool => !\is_string($certificate) || '' === $certificate)) {
+                throw new \InvalidArgumentException(\sprintf('The "integrity.timestamp.%s" option of the doctrine provider must be a list of paths to PEM files.', $key));
+            }
+
+            /** @var list<string> $certificates */
+            $normalized[$key] = $certificates;
+        }
 
         return $normalized;
+    }
+
+    /**
+     * Normalizes "integrity.anchor": the file the checkpoints are copied to and the other publishers (service IDs).
+     *
+     * @return array{path: ?string, publishers: list<string>}
+     */
+    private function normalizeIntegrityAnchorConfig(mixed $anchor): array
+    {
+        $normalized = ['path' => null, 'publishers' => []];
+        if (null === $anchor) {
+            return $normalized;
+        }
+
+        if (!\is_array($anchor) || [] !== array_diff(array_keys($anchor), array_keys($normalized))) {
+            throw new \InvalidArgumentException('The "integrity.anchor" option of the doctrine provider must be an array with "path" and/or "publishers" keys.');
+        }
+
+        $path = $anchor['path'] ?? null;
+        if (null !== $path && (!\is_string($path) || '' === $path)) {
+            throw new \InvalidArgumentException('The "integrity.anchor.path" option of the doctrine provider must be the path of a file.');
+        }
+
+        $publishers = $anchor['publishers'] ?? [];
+        if (!\is_array($publishers) || !array_is_list($publishers) || [] !== array_filter($publishers, static fn (mixed $publisher): bool => !\is_string($publisher) || '' === $publisher)) {
+            throw new \InvalidArgumentException('The "integrity.anchor.publishers" option of the doctrine provider must be a list of service IDs.');
+        }
+
+        /** @var list<string> $publishers */
+        return ['path' => $path, 'publishers' => array_values(array_unique(array_map(static fn (string $publisher): string => mb_ltrim($publisher, '@'), $publishers)))];
     }
 
     /**
