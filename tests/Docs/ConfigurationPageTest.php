@@ -18,8 +18,8 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * The configuration page documents every option at its level: the root options of the bundle in "Global Options"
  * and at the root of the quick reference, the options of the doctrine provider (those of its Configuration, plus
- * those the bundle keeps for itself, such as "retention") in "Doctrine Provider Options" and under
- * "providers.doctrine".
+ * those the bundle keeps for itself, such as "retention", but those it nests in "integrity") in "Doctrine Provider
+ * Options" and under "providers.doctrine".
  *
  * @internal
  */
@@ -106,7 +106,10 @@ final class ConfigurationPageTest extends TestCase
         /** @var array{doctrine: array<string, mixed>} $normalized */
         $normalized = new \ReflectionMethod($bundle, 'normalizeProvidersConfig')->invoke($bundle, ['doctrine' => []]);
 
-        return array_values(array_unique([...$resolver->getDefinedOptions(), ...array_keys($normalized['doctrine'])]));
+        // The keys of the "integrity" block are documented in its section
+        $options = array_diff($resolver->getDefinedOptions(), array_keys(DHAuditorBundle::NESTED_INTEGRITY_OPTIONS));
+
+        return array_values(array_unique([...$options, ...array_keys($normalized['doctrine'])]));
     }
 
     private function page(): string

@@ -22,11 +22,14 @@ use DH\Auditor\Provider\Doctrine\Auditing\Root\ObjectIdentifier;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CleanAuditLogsCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\ExportAuditLogsCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\MigrateSchemaCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\RebuildRootsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\SnapshotCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\UpdateSchemaCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\VerifyAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Event\CreateSchemaListener;
 use DH\Auditor\Provider\Doctrine\Persistence\Event\TableSchemaListener;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
@@ -54,6 +57,8 @@ use DH\AuditorBundle\History\ObjectUrlResolverInterface;
 use DH\AuditorBundle\History\TranslatedFieldLabelResolver;
 use DH\AuditorBundle\History\ValueFormatter;
 use DH\AuditorBundle\History\ViewerObjectUrlResolver;
+use DH\AuditorBundle\Integrity\IntegritySchedule;
+use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
 use DH\AuditorBundle\Mcp\PhraserHistoryDescriber;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
@@ -99,6 +104,14 @@ use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
  */
 class DHAuditorBundle extends AbstractBundle
 {
+    /**
+     * Options of the doctrine provider set in the "integrity" block of the bundle, by their key in the block.
+     */
+    public const array NESTED_INTEGRITY_OPTIONS = [
+        'integrity_signing_key' => 'signing_key',
+        'integrity_verify_keys' => 'verify_keys',
+    ];
+
     /**
      * Options allowed in the "retention" block of an entity.
      */
@@ -274,11 +287,20 @@ class DHAuditorBundle extends AbstractBundle
             // Scheduled pruning settings belong to the bundle, not to the provider configuration; the options of
             // CALLABLE_SERVICE_OPTIONS are services, set on the provider configuration by method calls.
             $retentionConfig = null;
+            $sealSchedule = null;
             $callableServices = [];
             if ('doctrine' === $providerName) {
                 /** @var array{schedule: ?string, default_max_age: ?string} $retentionConfig */
                 $retentionConfig = $providerConfig['retention'];
                 unset($providerConfig['retention']);
+
+                // The "integrity" block is flattened into the options of the provider; its schedule belongs to the bundle.
+                /** @var array{enabled: bool, signing_key: ?string, verify_keys: list<string>, checkpoint: array{schedule: ?string}} $integrityConfig */
+                $integrityConfig = $providerConfig['integrity'];
+                $sealSchedule = $integrityConfig['checkpoint']['schedule'];
+                $providerConfig['integrity'] = $integrityConfig['enabled'];
+                $providerConfig['integrity_signing_key'] = $integrityConfig['signing_key'];
+                $providerConfig['integrity_verify_keys'] = $integrityConfig['verify_keys'];
 
                 foreach (array_keys(self::CALLABLE_SERVICE_OPTIONS) as $option) {
                     $serviceId = $providerConfig[$option] ?? null;
@@ -297,6 +319,7 @@ class DHAuditorBundle extends AbstractBundle
                 $this->loadDoctrineProvider($services, $builder, $providerConfig, $callableServices);
                 \assert(null !== $retentionConfig);
                 $this->loadScheduledRetention($services, $retentionConfig);
+                $this->loadScheduledSeal($services, $sealSchedule);
                 // The alias dh_auditor.provider.doctrine is defined by loadDoctrineProvider(),
                 // so we can register a named argument alias here.
                 $builder->registerAliasForArgument('dh_auditor.provider.doctrine', ProviderInterface::class, 'doctrineProvider');
@@ -331,7 +354,7 @@ class DHAuditorBundle extends AbstractBundle
         unset($config['enabled'], $config['http']);
 
         $services->set('dh_auditor.mcp.options', McpOptions::class)
-            ->factory([McpOptions::class, 'fromArray'])
+            ->factory(McpOptions::fromArray(...))
             ->args([$config])
         ;
 
@@ -537,6 +560,20 @@ class DHAuditorBundle extends AbstractBundle
         $services->set(RebuildRootsCommand::class)
             ->call('setAuditor', [new Reference(Auditor::class)])
             ->tag('console.command', ['command' => 'audit:roots:rebuild'])
+        ;
+
+        $services->set(VerifyAuditLogsCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:verify'])
+        ;
+
+        $services->set(CreateCheckpointCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:checkpoint'])
+        ;
+
+        $services->set(GenerateIntegrityKeyCommand::class)
+            ->tag('console.command', ['command' => 'audit:integrity:keygen'])
         ;
 
         // Identifier of an entity as the audit tables store it (object_id, root_id)
@@ -848,6 +885,15 @@ class DHAuditorBundle extends AbstractBundle
         // "retention" (scheduled pruning) is disabled by default.
         $doctrine['retention'] = $this->normalizeScheduledRetentionConfig($doctrine['retention'] ?? null);
 
+        // "integrity" (hash chain and signed checkpoints) is disabled by default; its keys are set in the block.
+        foreach (self::NESTED_INTEGRITY_OPTIONS as $option => $key) {
+            if (\array_key_exists($option, $doctrine)) {
+                throw new \InvalidArgumentException(\sprintf('The "%s" option of the doctrine provider is set as "integrity.%s".', $option, $key));
+            }
+        }
+
+        $doctrine['integrity'] = $this->normalizeIntegrityConfig($doctrine['integrity'] ?? null);
+
         // "ignored_columns_resolver", "root_resolver", "entity_label_resolver" and "read_scope" (service IDs) are null by default
         foreach (array_keys(self::CALLABLE_SERVICE_OPTIONS) as $option) {
             if (!\array_key_exists($option, $doctrine) || null === $doctrine[$option]) {
@@ -893,6 +939,123 @@ class DHAuditorBundle extends AbstractBundle
             ->args([$config['schedule']])
             ->tag('scheduler.schedule_provider', ['name' => RetentionSchedule::NAME])
         ;
+    }
+
+    private function loadScheduledSeal(ServicesConfigurator $services, ?string $schedule): void
+    {
+        if (null === $schedule) {
+            return;
+        }
+
+        $services->set(SealAuditLogsHandler::class)
+            ->args([
+                new Reference(DoctrineProvider::class),
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ])
+            ->tag('messenger.message_handler')
+            ->tag('monolog.logger', ['channel' => 'auditor'])
+        ;
+
+        $services->set(IntegritySchedule::class)
+            ->args([$schedule])
+            ->tag('scheduler.schedule_provider', ['name' => IntegritySchedule::NAME])
+        ;
+    }
+
+    /**
+     * Normalizes the "providers.doctrine.integrity" block (hash chain and signed checkpoints, disabled by default):
+     * "true" or "false" is the "enabled" key alone.
+     *
+     * @return array{enabled: bool, signing_key: ?string, verify_keys: list<string>, checkpoint: array{schedule: ?string}}
+     */
+    private function normalizeIntegrityConfig(mixed $integrity): array
+    {
+        $normalized = ['enabled' => false, 'signing_key' => null, 'verify_keys' => [], 'checkpoint' => ['schedule' => null]];
+        if (null === $integrity) {
+            return $normalized;
+        }
+
+        if (\is_bool($integrity)) {
+            $normalized['enabled'] = $integrity;
+
+            return $normalized;
+        }
+
+        if (!\is_array($integrity)) {
+            throw new \InvalidArgumentException(\sprintf('The "integrity" option of the doctrine provider must be a boolean or an array with "enabled", "signing_key", "verify_keys" and/or "checkpoint" keys, %s given.', get_debug_type($integrity)));
+        }
+
+        $unknownKeys = array_diff(array_keys($integrity), array_keys($normalized));
+        if ([] !== $unknownKeys) {
+            throw new \InvalidArgumentException(\sprintf('Unknown "integrity" option(s) "%s" for the doctrine provider; allowed options are "enabled", "signing_key", "verify_keys", "checkpoint".', implode('", "', $unknownKeys)));
+        }
+
+        $enabled = $integrity['enabled'] ?? false;
+        if (!\is_bool($enabled)) {
+            throw new \InvalidArgumentException(\sprintf('The "integrity.enabled" option of the doctrine provider must be a boolean, %s given.', get_debug_type($enabled)));
+        }
+
+        $normalized['enabled'] = $enabled;
+
+        // The keys are checked by the provider configuration (and may be environment placeholders here).
+        $signingKey = $integrity['signing_key'] ?? null;
+        if (null !== $signingKey && (!\is_string($signingKey) || '' === $signingKey)) {
+            throw new \InvalidArgumentException('The "integrity.signing_key" option of the doctrine provider must be a base64 Ed25519 secret key (see "audit:integrity:keygen").');
+        }
+
+        $normalized['signing_key'] = $signingKey;
+
+        $verifyKeys = $integrity['verify_keys'] ?? [];
+        if (\is_string($verifyKeys)) {
+            $verifyKeys = [$verifyKeys];
+        }
+
+        if (!\is_array($verifyKeys) || !array_is_list($verifyKeys)) {
+            throw new \InvalidArgumentException('The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.');
+        }
+
+        foreach ($verifyKeys as $verifyKey) {
+            if (!\is_string($verifyKey) || '' === $verifyKey) {
+                throw new \InvalidArgumentException('The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.');
+            }
+
+            $normalized['verify_keys'][] = $verifyKey;
+        }
+
+        $checkpoint = $integrity['checkpoint'] ?? null;
+        if (null === $checkpoint) {
+            return $normalized;
+        }
+
+        if (!\is_array($checkpoint) || [] !== array_diff(array_keys($checkpoint), ['schedule'])) {
+            throw new \InvalidArgumentException('The "integrity.checkpoint" option of the doctrine provider must be an array with a "schedule" key.');
+        }
+
+        $schedule = $checkpoint['schedule'] ?? null;
+        if (null === $schedule) {
+            return $normalized;
+        }
+
+        if (!\is_string($schedule) || '' === mb_trim($schedule)) {
+            throw new \InvalidArgumentException('The "integrity.checkpoint.schedule" option of the doctrine provider must be a cron expression (e.g. "0 * * * *").');
+        }
+
+        if (!class_exists(RecurringMessage::class) || !class_exists(CronExpression::class)) {
+            throw new \LogicException('Scheduled audit checkpoints require the Symfony Scheduler component and a cron expression parser: run "composer require symfony/scheduler dragonmantank/cron-expression".');
+        }
+
+        if (!CronExpression::isValidExpression($schedule)) {
+            throw new \InvalidArgumentException(\sprintf('The "integrity.checkpoint.schedule" option of the doctrine provider must be a valid cron expression, "%s" given.', $schedule));
+        }
+
+        // A seal needs a signing key: refuse the schedule here rather than at its first run.
+        if (null === $signingKey) {
+            throw new \InvalidArgumentException('The "integrity.checkpoint.schedule" option of the doctrine provider needs "integrity.signing_key": checkpoints are signed.');
+        }
+
+        $normalized['checkpoint']['schedule'] = $schedule;
+
+        return $normalized;
     }
 
     /**

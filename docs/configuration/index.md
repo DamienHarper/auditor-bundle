@@ -48,6 +48,12 @@ dh_auditor:
             retention:
                 schedule: ~                 # Cron expression for scheduled pruning (opt-in)
                 default_max_age: ~          # Max age for entities without a policy (scheduled pruning only)
+            integrity:
+                enabled: false              # Chain the audit entries of every entity (hash chain, opt-in)
+                signing_key: ~              # Ed25519 secret key signing the checkpoints (audit:integrity:keygen)
+                verify_keys: []             # Former public keys still accepted when verifying
+                checkpoint:
+                    schedule: ~             # Cron expression for scheduled seals (opt-in)
 ```
 
 ## ⚙️ Global Options
@@ -282,6 +288,10 @@ dh_auditor:
                     retention:
                         max_age: 'P7Y'      # ISO 8601 duration
                         max_entries: ~      # keep the N most recent entries
+
+                # Chained even when "integrity" is off for the provider
+                App\Entity\Invoice:
+                    integrity: true
 ```
 
 **Entity options:**
@@ -295,6 +305,7 @@ dh_auditor:
 | `retention.max_age`     | `?string` | `~`     | Entries older than this ISO 8601 duration are pruned   |
 | `retention.max_entries` | `?int`    | `~`     | Only the N most recent entries are kept                |
 | `roots`                 | `array`   | `[]`    | Audit root paths, merged with `#[AuditRoot]` (see [Histories](../customization/histories.md)) |
+| `integrity`             | `?bool`   | `~`     | Chain the entries of this entity (`~`: `#[Auditable(integrity:)]`, then the [`integrity`](#integrity) block) |
 
 **Audited properties.** A property is audited when it is not in the global `ignored_columns`, not in the entity
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
@@ -609,6 +620,69 @@ Notes:
 - A scheduled run shares the `audit:clean` lock: if the command is running on the same host, the run is skipped.
 - The configuration is validated when the container is built (cron expression, durations, allowed keys).
 
+### integrity
+
+Verifiable integrity of the audit tables: each entry is chained to the previous one of its table by a SHA-256 hash,
+and checkpoints signed with an Ed25519 key seal the end of the chain. **Disabled by default.** How it works, the
+database requirements and what each check detects are described in
+[Verifiable integrity](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/integrity)
+(Doctrine provider) and [Compliance](https://damienharper.github.io/auditor-docs/auditor/compliance).
+
+| Option                | Type      | Default | Description                                                              |
+|-----------------------|-----------|---------|--------------------------------------------------------------------------|
+| `enabled`             | `bool`    | `false` | Chain the entries of every audited entity (an entity can opt out with its own `integrity` option) |
+| `signing_key`         | `?string` | `~`     | Base64 Ed25519 secret key signing the checkpoints; without it, `audit:checkpoint` refuses to seal |
+| `verify_keys`         | `array`   | `[]`    | Base64 Ed25519 public keys of former signing keys, still accepted by `audit:verify` |
+| `checkpoint.schedule` | `?string` | `~`     | Cron expression (e.g. `'0 * * * *'`) sealing every chained table on a schedule; needs `signing_key` |
+
+`integrity: true` is the same as `integrity: { enabled: true }`.
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            entities:
+                App\Entity\Invoice: ~
+                App\Entity\Session:
+                    integrity: false    # not chained
+            integrity:
+                enabled: true
+                signing_key: '%env(AUDITOR_SIGNING_KEY)%'
+                checkpoint:
+                    schedule: '0 * * * *'   # every hour
+```
+
+Generate the key pair once, keep the secret key in a secret store (an environment variable, [Symfony
+secrets](https://symfony.com/doc/current/configuration/secrets.html)) and the public key wherever the logs are
+verified:
+
+```bash
+php bin/console audit:integrity:keygen
+```
+
+Then create the integrity tables and columns, and check the chains at any time:
+
+```bash
+php bin/console audit:schema:update --force
+php bin/console audit:verify            # exit code 1 when something was found
+php bin/console audit:checkpoint        # seal by hand
+```
+
+Scheduled seals need the same packages as scheduled pruning, and their own worker:
+
+```bash
+composer require symfony/scheduler symfony/messenger dragonmantank/cron-expression
+php bin/console messenger:consume scheduler_dh_auditor_integrity
+```
+
+Notes:
+
+- A run seals every chained table whose last entry is not sealed yet, and logs one `info` message per table on the
+  `auditor` channel. Two runs never conflict: a checkpoint is written under the lock of its chain head.
+- The keys can be environment placeholders: they are checked when the provider is built. The other values (types,
+  allowed keys, cron expression, a schedule without `signing_key`) are checked when the container is built.
+- The provider options `integrity_signing_key` and `integrity_verify_keys` are set in this block only.
+
 ### Logging
 
 No option is needed: the bundle injects the application's `logger` service into the Doctrine provider. The provider
@@ -618,7 +692,7 @@ on another connection that could not be deleted after their transaction was roll
 
 With [MonologBundle](https://symfony.com/doc/current/logging.html), these messages go to the dedicated **`auditor`
 channel**, as do the `info` messages of the [scheduled pruning](#retention) (one per pruned entity, or when a run is
-skipped), so they can be routed to their own handler:
+skipped) and of the [scheduled seals](#integrity) (one per chained table), so they can be routed to their own handler:
 
 ```yaml
 # config/packages/monolog.yaml

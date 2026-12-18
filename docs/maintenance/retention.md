@@ -80,7 +80,11 @@ A scheduled run only applies **explicit** policies: an entity without a policy i
 > Deleted entries are gone: the history of the objects starts after them. To keep a starting point, see
 > [Snapshots](snapshots.md).
 
+On a chained audit table (see [Integrity](integrity.md)), only the start of the table is deleted, up to the first entry
+kept, and the deletion is recorded in a `prune` checkpoint (signed when a signing key is set).
+
 ## 🚀 Next Steps
 
 - [Snapshots](snapshots.md): record the state of existing objects
 - [Export](export.md): archive the entries before cleaning them
+- [Integrity](integrity.md): make the audit tables tamper-evident

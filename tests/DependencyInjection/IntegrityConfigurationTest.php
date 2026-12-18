@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DH\AuditorBundle\Tests\DependencyInjection;
+
+use DH\Auditor\Exception\InvalidArgumentException;
+use DH\Auditor\Integrity\Checkpoint;
+use DH\Auditor\Integrity\CheckpointKind;
+use DH\Auditor\Integrity\CheckpointSigner;
+use DH\Auditor\Integrity\SignatureStatus;
+use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\VerifyAuditLogsCommand;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
+use DH\AuditorBundle\DHAuditorBundle;
+use DH\AuditorBundle\Integrity\IntegritySchedule;
+use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
+use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
+use Nyholm\BundleTest\TestKernel;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Small;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Bundle\SecurityBundle\SecurityBundle;
+use Symfony\Bundle\TwigBundle\TwigBundle;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Console\Command\LazyCommand;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\HttpKernel\KernelInterface;
+
+/**
+ * @internal
+ */
+#[Small]
+final class IntegrityConfigurationTest extends KernelTestCase
+{
+    /**
+     * Definitions captured before private services are removed.
+     *
+     * @var array<string, array{class: ?string, arguments: array<int|string, mixed>, tags: array<string, mixed>}>
+     */
+    private static array $definitions = [];
+
+    public function testIntegrityIsDisabledByDefault(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/dh_auditor.yaml', withMessenger: true);
+
+        $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+        $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+        $this->assertFalse($configuration->hasIntegrity());
+        $this->assertNull($configuration->getCheckpointSigner());
+        $this->assertArrayNotHasKey(SealAuditLogsHandler::class, self::$definitions);
+        $this->assertArrayNotHasKey(IntegritySchedule::class, self::$definitions);
+    }
+
+    public function testABooleanEnablesTheChainOfEveryEntityButThoseOptedOut(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/enabled.yaml', withMessenger: false);
+
+        $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+        $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+        $this->assertTrue($configuration->isIntegrityEnabled(Post::class));
+        $this->assertFalse($configuration->isIntegrityEnabled(Author::class), 'The "integrity" option of an entity overrides the provider one.');
+        $this->assertNull($configuration->getCheckpointSigner());
+        $this->assertArrayNotHasKey(IntegritySchedule::class, self::$definitions);
+    }
+
+    public function testTheKeysArePassedToTheProviderAndTheScheduleIsRegistered(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/scheduled.yaml', withMessenger: true);
+
+        $configuration = self::getContainer()->get(DoctrineProviderConfiguration::class);
+        $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
+        $this->assertTrue($configuration->isIntegrityEnabled(Post::class));
+        $signer = $configuration->getCheckpointSigner();
+        $this->assertInstanceOf(CheckpointSigner::class, $signer);
+        $this->assertTrue($signer->canSign());
+        $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'));
+        $this->assertSame(SignatureStatus::Valid, $signer->verify($signer->sign($checkpoint)), 'The checkpoints are signed with the signing key.');
+        $rotated = new CheckpointSigner('Y2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2On9t+vjzi4m6jOZJtZT5Hk0B/cV/nJST30O15QqZhzZw==');
+        $this->assertSame(SignatureStatus::Valid, $signer->verify($rotated->sign($checkpoint)), 'The checkpoints of a verify key are accepted.');
+
+        $this->assertArrayHasKey(IntegritySchedule::class, self::$definitions);
+        $this->assertSame(['0 * * * *'], self::$definitions[IntegritySchedule::class]['arguments']);
+        $this->assertSame([['name' => IntegritySchedule::NAME]], self::$definitions[IntegritySchedule::class]['tags']['scheduler.schedule_provider']);
+
+        $this->assertArrayHasKey(SealAuditLogsHandler::class, self::$definitions);
+        $this->assertArrayHasKey('messenger.message_handler', self::$definitions[SealAuditLogsHandler::class]['tags']);
+        $this->assertSame([['channel' => 'auditor']], self::$definitions[SealAuditLogsHandler::class]['tags']['monolog.logger'] ?? null);
+        $this->assertArrayHasKey('messenger.transport.scheduler_'.IntegritySchedule::NAME, self::$definitions);
+    }
+
+    public function testTheIntegrityCommandsAreRegistered(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/enabled.yaml', withMessenger: false);
+
+        $this->assertInstanceOf(KernelInterface::class, self::$kernel);
+        $application = new Application(self::$kernel);
+        foreach (['audit:verify' => VerifyAuditLogsCommand::class, 'audit:checkpoint' => CreateCheckpointCommand::class, 'audit:integrity:keygen' => GenerateIntegrityKeyCommand::class] as $name => $class) {
+            $command = $application->find($name);
+            $this->assertInstanceOf($class, $command instanceof LazyCommand ? $command->getCommand() : $command);
+        }
+    }
+
+    public function testAnInvalidSigningKeyIsRefusedWhenTheProviderIsBuilt(): void
+    {
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/invalid_signing_key.yaml', withMessenger: false);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('The integrity signing key must be a base64 encoded Ed25519 secret key');
+
+        self::getContainer()->get(DoctrineProviderConfiguration::class);
+    }
+
+    #[DataProvider('provideInvalidIntegrityConfigFailsAtContainerBuildCases')]
+    public function testInvalidIntegrityConfigFailsAtContainerBuild(string $config, string $expectedMessage): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains($expectedMessage);
+
+        $this->bootWith(__DIR__.'/../Fixtures/Resources/config/integrity/'.$config.'.yaml', withMessenger: false);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideInvalidIntegrityConfigFailsAtContainerBuildCases(): iterable
+    {
+        yield 'not an array' => ['not_an_array', 'The "integrity" option of the doctrine provider must be a boolean or an array with "enabled", "signing_key", "verify_keys" and/or "checkpoint" keys, string given.'];
+
+        yield 'unknown option' => ['unknown_option', 'Unknown "integrity" option(s) "key" for the doctrine provider'];
+
+        yield 'enabled not boolean' => ['enabled_not_boolean', 'The "integrity.enabled" option of the doctrine provider must be a boolean, string given.'];
+
+        yield 'invalid verify keys' => ['invalid_verify_keys', 'The "integrity.verify_keys" option of the doctrine provider must be a list of base64 Ed25519 public keys.'];
+
+        yield 'invalid cron expression' => ['invalid_schedule', 'The "integrity.checkpoint.schedule" option of the doctrine provider must be a valid cron expression, "every hour" given.'];
+
+        yield 'flat provider option' => ['flat_signing_key', 'The "integrity_signing_key" option of the doctrine provider is set as "integrity.signing_key".'];
+
+        yield 'schedule without signing key' => ['schedule_without_key', 'The "integrity.checkpoint.schedule" option of the doctrine provider needs "integrity.signing_key"'];
+    }
+
+    /**
+     * @internal used by the capturing compiler pass
+     *
+     * @param array<int|string, mixed> $arguments
+     * @param array<string, mixed>     $tags
+     */
+    public static function capture(string $id, ?string $class, array $arguments, array $tags): void
+    {
+        self::$definitions[$id] = ['class' => $class, 'arguments' => $arguments, 'tags' => $tags];
+    }
+
+    #[\Override]
+    protected static function getKernelClass(): string
+    {
+        return TestKernel::class;
+    }
+
+    #[\Override]
+    protected static function createKernel(array $options = []): KernelInterface
+    {
+        /**
+         * @var TestKernel $kernel
+         */
+        $kernel = parent::createKernel($options);
+        $kernel->addTestBundle(DHAuditorBundle::class);
+        $kernel->handleOptions($options);
+
+        return $kernel;
+    }
+
+    private function bootWith(string $configFile, bool $withMessenger): void
+    {
+        self::$definitions = [];
+
+        self::bootKernel(['config' => static function (TestKernel $kernel) use ($configFile, $withMessenger): void {
+            $kernel->setClearCacheAfterShutdown(true);
+            $kernel->addTestBundle(DoctrineBundle::class);
+            $kernel->addTestBundle(SecurityBundle::class);
+            $kernel->addTestBundle(TwigBundle::class);
+            $kernel->addTestConfig($configFile);
+            $kernel->addTestConfig(__DIR__.'/../Fixtures/Resources/config/doctrine.yaml');
+            $kernel->addTestConfig(__DIR__.'/../Fixtures/Resources/config/security.yaml');
+            if ($withMessenger) {
+                $kernel->addTestConfig(__DIR__.'/../Fixtures/Resources/config/retention/messenger.yaml');
+            }
+
+            $kernel->addTestCompilerPass(new class implements CompilerPassInterface {
+                public function process(ContainerBuilder $container): void
+                {
+                    foreach ([SealAuditLogsHandler::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME] as $id) {
+                        if ($container->hasDefinition($id)) {
+                            $definition = $container->getDefinition($id);
+                            IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags());
+                        }
+                    }
+                }
+            }, PassConfig::TYPE_BEFORE_REMOVING);
+        }]);
+    }
+}

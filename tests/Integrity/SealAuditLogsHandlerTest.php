@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DH\AuditorBundle\Tests\Integrity;
+
+use DH\Auditor\Integrity\CheckpointKind;
+use DH\Auditor\Integrity\KeyPair;
+use DH\Auditor\Integrity\SignatureStatus;
+use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
+use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
+use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\DefaultSchemaSetupTrait;
+use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
+use DH\AuditorBundle\Integrity\SealAuditLogsMessage;
+use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
+use PHPUnit\Framework\Attributes\Small;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * @internal
+ */
+#[Small]
+final class SealAuditLogsHandlerTest extends TestCase
+{
+    use DefaultSchemaSetupTrait;
+
+    private static ?KeyPair $keyPair = null;
+
+    private ?string $signingKey = null;
+
+    public function testEveryChainedTableIsSealedOnce(): void
+    {
+        $this->writeAuthorAndPost();
+        $logger = new MemoryLogger();
+        $handler = new SealAuditLogsHandler($this->provider, $logger);
+
+        $handler(new SealAuditLogsMessage());
+
+        $manager = new IntegrityManager($this->provider);
+        $this->assertSame([$this->auditTable(Post::class)], array_keys($manager->getChainedTables()), 'Only the chained tables are sealed.');
+        $checkpoints = $manager->getCheckpoints($this->auditTable(Post::class));
+        $this->assertCount(1, $checkpoints);
+        $this->assertSame(CheckpointKind::Seal, $checkpoints[0]->kind);
+        $this->assertSame(SignatureStatus::Valid, $this->provider->getConfiguration()->getCheckpointSigner()?->verify($checkpoints[0]));
+        $this->assertCount(1, $logger->records('Audit table "{table}" sealed up to entry {entry}.'));
+        $report = $manager->verify($this->auditTable(Post::class));
+        $this->assertTrue($report->isValid());
+
+        // Nothing written since: the second run leaves the table as it is.
+        $handler(new SealAuditLogsMessage());
+
+        $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)));
+        $this->assertCount(1, $logger->records('Audit table "{table}" already sealed.'));
+    }
+
+    public function testSealingNeedsASigningKey(): void
+    {
+        $this->signingKey = null;
+        $this->rebuildProvider();
+        $this->writeAuthorAndPost();
+
+        $this->expectException(\LogicException::class);
+
+        new SealAuditLogsHandler($this->provider)(new SealAuditLogsMessage());
+    }
+
+    private function createAndInitDoctrineProvider(): void
+    {
+        $this->signingKey ??= (self::$keyPair ??= KeyPair::generate())->secretKey;
+        $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration([
+            'integrity' => true,
+            'integrity_signing_key' => $this->signingKey,
+        ]));
+    }
+
+    private function configureEntities(): void
+    {
+        $this->provider->getConfiguration()->setEntities([
+            Author::class => ['enabled' => true, 'integrity' => false],
+            Post::class => ['enabled' => true],
+        ]);
+    }
+
+    private function rebuildProvider(): void
+    {
+        $this->tearDown();
+        $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration(['integrity' => true]));
+        $this->configureEntities();
+        $this->setupEntitySchemas();
+        $this->setupAuditSchemas();
+    }
+
+    private function writeAuthorAndPost(): void
+    {
+        $entityManager = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager();
+        $author = new Author()->setFullname('John')->setEmail('john@example.com');
+        $post = new Post()->setTitle('First')->setBody('Body')->setCreatedAt(new \DateTimeImmutable())->setAuthor($author);
+        $entityManager->persist($author);
+        $entityManager->persist($post);
+        $entityManager->flush();
+    }
+
+    private function auditTable(string $entity): string
+    {
+        $table = new SchemaManager($this->provider)->resolveAuditTableName($entity, $this->provider->getConfiguration());
+        \assert(\is_string($table));
+
+        return $table;
+    }
+}

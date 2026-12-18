@@ -81,6 +81,12 @@ dh_auditor:
             batch_size: 0                           # > 0: multi-row INSERTs (LifecycleEvent payload then has no "id")
             compression: false                      # MariaDB only: JSON COMPRESSED diffs/extra_data
             skip_disabled_entities: false           # no audit table for entities disabled by configuration
+            integrity:                              # or just `integrity: true`; hash chain of the audit tables, off by default
+                enabled: false
+                signing_key: ~                      # base64 Ed25519 secret key of the checkpoints (audit:integrity:keygen), e.g. '%env(AUDIT_SIGNING_KEY)%'
+                verify_keys: []                     # public keys of former signing keys
+                checkpoint:
+                    schedule: ~                     # cron expression sealing the chained tables; needs signing_key
             entities:
                 App\Entity\Post: ~                  # audited with defaults
                 App\Entity\User:
@@ -93,6 +99,7 @@ dh_auditor:
                     retention:
                         max_age: 'P1Y'              # ISO 8601 duration
                         max_entries: ~
+                    integrity: ~                    # true / false: chained or not, whatever integrity.enabled
             viewer:                                 # or just `viewer: true`; disabled by default
                 enabled: false
                 page_size: 50                       # actions per page (the revisions picker counts revisions; also the default limit of <twig:DhAuditor:History>)
@@ -110,7 +117,9 @@ dh_auditor:
 Rules the container enforces at build time: entity `ignored_columns` / `audited_columns` / `roots` are lists of strings;
 entity `retention` only accepts `max_age` / `max_entries`; the four resolver options must be service IDs;
 `retention.schedule` must be a valid cron expression and needs `symfony/scheduler` and `dragonmantank/cron-expression`
-(then run `bin/console messenger:consume scheduler_dh_auditor_retention`).
+(then run `bin/console messenger:consume scheduler_dh_auditor_retention`). `integrity.checkpoint.schedule` needs a
+`signing_key` and the same packages (`messenger:consume scheduler_dh_auditor_integrity`); the flat provider keys
+`integrity_signing_key` / `integrity_verify_keys` are refused, use the `integrity` block.
 
 Reference: https://damienharper.github.io/auditor-docs/auditor-bundle/configuration ·
 multi-database storage: https://damienharper.github.io/auditor-docs/auditor-bundle/configuration/storage
@@ -319,6 +328,9 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 | `audit:export` | Export entries (`entity` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
 | `audit:snapshot` | Write a snapshot `insert` entry for existing rows when auditing is added to a populated database (`entities` argument or `--all`, `--batch-size`, `--dry-run`; skips entities that already have a history unless `--force`) |
 | `audit:roots:rebuild` | Rebuild the audit root index after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`); run `audit:schema:update --force` first (it creates the `audit_root` table) |
+| `audit:verify` | Verify the chained audit tables (`entities` argument, `--from-last-seal`, `--format=json`); exits 1 on a finding |
+| `audit:checkpoint` | Seal each chained table with a checkpoint signed by `integrity.signing_key` (schedule it, or use `integrity.checkpoint.schedule`) |
+| `audit:integrity:keygen` | Print a new Ed25519 key pair (needs `ext-sodium`); stores nothing |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
 | `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<identifier>`: reads as that user; without it, only entities with no `view` role). Needs `dh_auditor.mcp: true` and `damienharper/auditor-mcp` |
 
@@ -380,6 +392,10 @@ final class RenameUserTest extends KernelTestCase
 
 ## Common mistakes
 
+- Turning `integrity` on without running the schema update (`hash` / `previous_hash` columns, `audit_chain` and
+  `audit_checkpoint` tables), or on PostgreSQL / MariaDB 11.6+ in REPEATABLE READ (READ COMMITTED needed), or with
+  an audit table stored on another connection than its entity (refused). Turning it off for a chained table is
+  refused by the schema update. Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/maintenance/integrity
 - Leaving `/audit` without an `access_control` rule: per-entity roles only apply to entities that declare them.
 - Expecting the viewer without `viewer: true`, without the `type: auditor` route import, or without
   `assets:install`.
