@@ -19,6 +19,7 @@ use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\DefaultSchemaSetupTrait;
 use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
 use DH\AuditorBundle\Integrity\VerifyAuditLogsMessage;
 use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
+use Doctrine\DBAL\Exception as DBALException;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -109,14 +110,60 @@ final class VerifyAuditLogsHandlerTest extends TestCase
         $connection->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
         $logger = new MemoryLogger();
 
+        $thrown = null;
+
         try {
             new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), logger: $logger)(new VerifyAuditLogsMessage());
-            $this->fail('The failure of a table should be thrown.');
-        } catch (\Throwable) {
+        } catch (\Throwable $throwable) {
+            $thrown = $throwable;
         }
 
+        $this->assertInstanceOf(DBALException::class, $thrown, 'The failure of a table is thrown.');
         $this->assertCount(1, $logger->records('Audit table "{table}" could not be verified: {error}'));
         $this->assertCount(1, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'), 'The other tables are verified.');
+    }
+
+    public function testOnlyTheFirstFindingsAreLogged(): void
+    {
+        $entityManager = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager();
+        $author = new Author()->setFullname('John')->setEmail('john@example.com');
+        $entityManager->persist($author);
+        for ($i = 0; $i <= VerifyAuditLogsHandler::LOGGED_FINDINGS; ++$i) {
+            $entityManager->persist(new Post()->setTitle('Post '.$i)->setBody('Body')->setCreatedAt(new \DateTimeImmutable())->setAuthor($author));
+        }
+
+        $entityManager->flush();
+        $entityManager->getConnection()->executeStatement('UPDATE '.$this->auditTable(Post::class)." SET blame_id = '666'");
+        $logger = new MemoryLogger();
+        $reports = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$reports): void {
+            $reports[] = $event->report;
+        });
+
+        new VerifyAuditLogsHandler($this->provider, $dispatcher, logger: $logger)(new VerifyAuditLogsMessage());
+
+        $errors = $logger->records('Audit table "{table}" failed its verification: {violation_count} violation(s).');
+        $this->assertCount(1, $errors);
+        $this->assertSame(VerifyAuditLogsHandler::LOGGED_FINDINGS + 1, $errors[0]['context']['violation_count']);
+        $this->assertCount(VerifyAuditLogsHandler::LOGGED_FINDINGS, $errors[0]['context']['violations'], 'The first violations only.');
+        $this->assertCount(VerifyAuditLogsHandler::LOGGED_FINDINGS + 1, $reports[1]->getViolations(), 'The event has them all.');
+    }
+
+    public function testTheVerificationMayStartAtTheLastSeal(): void
+    {
+        $this->writeAuthorAndPost();
+        $this->assertInstanceOf(Checkpoint::class, new IntegrityManager($this->provider)->seal($this->auditTable(Post::class)));
+        // an entry before the seal is modified: only a verification of the whole table finds it
+        $connection = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('UPDATE '.$this->auditTable(Post::class)." SET blame_id = '666' WHERE id = (SELECT MIN(id) FROM ".$this->auditTable(Post::class).')');
+        $logger = new MemoryLogger();
+
+        new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), fromLastSeal: true, logger: $logger)(new VerifyAuditLogsMessage());
+        $this->assertCount(2, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'));
+
+        new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), logger: $logger)(new VerifyAuditLogsMessage());
+        $this->assertCount(1, $logger->records('Audit table "{table}" failed its verification: {violation_count} violation(s).'));
     }
 
     private function createAndInitDoctrineProvider(): void

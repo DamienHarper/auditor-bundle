@@ -76,7 +76,9 @@ final readonly class SealAuditLogsHandler
                 $this->logger->info('Audit table "{table}" already sealed.', ['table' => $auditTable]);
             }
 
-            $failure ??= $this->timestamp($manager, $auditTable);
+            // every table is timestamped, whatever failed before
+            $timestampFailure = $this->timestamp($manager, $auditTable);
+            $failure ??= $timestampFailure;
         }
 
         if ($failure instanceof \Throwable) {

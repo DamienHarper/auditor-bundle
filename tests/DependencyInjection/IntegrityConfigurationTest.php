@@ -13,6 +13,7 @@ use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Integrity\SignatureStatus;
 use DH\Auditor\Integrity\Timestamp\Rfc3161TimestampAuthority;
 use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
+use DH\Auditor\Integrity\Timestamp\TimestampVerifier;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\AdoptAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
@@ -118,7 +119,14 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertSame(['https://tsa.example.com/tsr', 'other', 'fake'], array_map(static fn (TimestampAuthorityInterface $authority): string => $authority->getName(), $authorities));
         $this->assertInstanceOf(Rfc3161TimestampAuthority::class, $authorities[0]);
         $this->assertInstanceOf(FakeTimestampAuthority::class, $authorities[2]);
-        $this->assertTrue($configuration->getTimestampVerifier()?->canVerifyAuthorities(), 'The trusted certificates are passed to the provider.');
+        $this->assertSame('1.2.3.4', new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'policy')->getValue($authorities[1]));
+        $this->assertSame('dh_auditor.integrity.timestamp_client', (string) self::$definitions['dh_auditor.integrity.timestamp_authority.0']['arguments'][1]);
+        // the HTTP client of the application, decorated
+        $this->assertStringStartsWith('http_client', (string) self::$definitions['dh_auditor.integrity.timestamp_client']['arguments'][0], 'The authorities use the HTTP client of the application.');
+        $verifier = $configuration->getTimestampVerifier();
+        $this->assertInstanceOf(TimestampVerifier::class, $verifier);
+        $this->assertTrue($verifier->canVerifyAuthorities(), 'The trusted certificates are passed to the provider.');
+        $this->assertSame(['/etc/tsa/intermediate.pem'], new \ReflectionProperty(TimestampVerifier::class, 'untrustedCertificates')->getValue($verifier), 'The untrusted certificates are passed to the provider.');
         $this->assertTrue($configuration->isIntegrityEnabled(Post::class), 'The other options are kept.');
 
         $listener = $container->get(CheckpointAnchorListener::class);
@@ -131,7 +139,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $container->get('event_dispatcher')->dispatch(new CheckpointCreatedEvent($checkpoint));
             $publisher = $container->get('app.memory_publisher');
             $this->assertInstanceOf(MemoryCheckpointPublisher::class, $publisher);
-            $this->assertSame([$checkpoint], $publisher->published);
+            $this->assertSame([$checkpoint], $publisher->published, 'A publisher listed twice publishes once.');
             $this->assertSame([7], array_map(static fn (Checkpoint $copy): ?int => $copy->id, new NdjsonCheckpointLog($path)->read()), 'The checkpoint is appended to the file of "anchor.path".');
         } finally {
             @unlink($path);
@@ -220,7 +228,8 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertInstanceOf(KernelInterface::class, self::$kernel);
         $application = new Application(self::$kernel);
         foreach (['audit:verify' => VerifyAuditLogsCommand::class, 'audit:checkpoint' => CreateCheckpointCommand::class, 'audit:integrity:keygen' => GenerateIntegrityKeyCommand::class, 'audit:integrity:adopt' => AdoptAuditLogsCommand::class] as $name => $class) {
-            $command = $application->find($name);
+            $this->assertTrue($application->has($name), $name);
+            $command = $application->get($name);
             $this->assertInstanceOf($class, $command instanceof LazyCommand ? $command->getCommand() : $command);
         }
     }
@@ -287,6 +296,28 @@ final class IntegrityConfigurationTest extends KernelTestCase
 
         yield 'flat timestamp authorities' => ['flat_timestamp_authorities', 'The "integrity_timestamp_authorities" option of the doctrine provider is set as "integrity.timestamp.authorities".'];
 
+        yield 'unknown verify option' => ['verify_unknown_key', 'The "integrity.verify" option of the doctrine provider must be an array with "schedule" and/or "from_last_seal" keys.'];
+
+        yield 'unknown timestamp option' => ['timestamp_unknown_key', 'The "integrity.timestamp" option of the doctrine provider must be an array with "authorities", "trusted_certificates" and/or "untrusted_certificates" keys.'];
+
+        yield 'authorities not a list' => ['authorities_not_list', 'The "integrity.timestamp.authorities" option of the doctrine provider must be a list of URLs, of "{url, policy, name}" or of "{service}".'];
+
+        yield 'unknown authority option' => ['authority_unknown_key', 'The "integrity.timestamp.authorities" option of the doctrine provider must be a list of URLs, of "{url, policy, name}" or of "{service}".'];
+
+        yield 'authority policy not a string' => ['authority_policy_not_string', 'The "policy" of a timestamp authority of the doctrine provider must be a non-empty string.'];
+
+        yield 'authority with an empty url' => ['authority_empty_url', 'The "url" of a timestamp authority of the doctrine provider must be a non-empty string.'];
+
+        yield 'authority with a service and a name' => ['authority_service_and_name', 'A timestamp authority of the doctrine provider given as a "service" takes no other key: the service sets them.'];
+
+        yield 'authority with a service and a policy' => ['authority_service_and_policy', 'A timestamp authority of the doctrine provider given as a "service" takes no other key: the service sets them.'];
+
+        yield 'unknown anchor option' => ['anchor_unknown_key', 'The "integrity.anchor" option of the doctrine provider must be an array with "path" and/or "publishers" keys.'];
+
+        yield 'empty anchor path' => ['anchor_empty_path', 'The "integrity.anchor.path" option of the doctrine provider must be the path of a file.'];
+
+        yield 'anchor path not a string' => ['anchor_path_not_string', 'The "integrity.anchor.path" option of the doctrine provider must be the path of a file.'];
+
         yield 'schedule without signing key' => ['schedule_without_key', 'The "integrity.checkpoint.schedule" option of the doctrine provider needs "integrity.signing_key"'];
     }
 
@@ -339,7 +370,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $kernel->addTestCompilerPass(new class implements CompilerPassInterface {
                 public function process(ContainerBuilder $container): void
                 {
-                    foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME] as $id) {
+                    foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME, 'dh_auditor.integrity.timestamp_client', 'dh_auditor.integrity.timestamp_authority.0'] as $id) {
                         if ($container->hasDefinition($id)) {
                             $definition = $container->getDefinition($id);
                             IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags());

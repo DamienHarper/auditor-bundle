@@ -26,7 +26,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class VerifyAuditLogsHandler
 {
     /**
-     * Violations, and notices, given in the context of the log message of a table.
+     * Violations given in the context of the log message of a table.
      */
     public const int LOGGED_FINDINGS = 10;
 
@@ -75,10 +75,9 @@ final readonly class VerifyAuditLogsHandler
                 continue;
             }
 
-            // the first findings only: a broken table can hold thousands
+            // the first violations only: a broken table can hold thousands (a notice is given once per kind)
             $context = $report->toArray();
             $context['violations'] = \array_slice($context['violations'], 0, self::LOGGED_FINDINGS);
-            $context['notices'] = \array_slice($context['notices'], 0, self::LOGGED_FINDINGS);
             if ($report->isValid()) {
                 $this->logger->info('Audit table "{table}" verified: {entries} entries, no violation.', $context);
             } else {

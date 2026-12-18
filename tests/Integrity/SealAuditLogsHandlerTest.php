@@ -10,6 +10,8 @@ use DH\Auditor\Exception\TimestampException;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\SignatureStatus;
+use DH\Auditor\Integrity\Timestamp\Timestamp;
+use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
 use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
 use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
@@ -19,6 +21,7 @@ use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\DefaultSchemaSetupTrait;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
 use DH\AuditorBundle\Integrity\SealAuditLogsMessage;
 use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
+use Doctrine\DBAL\Exception as DBALException;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
 
@@ -37,7 +40,7 @@ final class SealAuditLogsHandlerTest extends TestCase
     private bool $authorChained = false;
 
     /**
-     * @var list<FakeTimestampAuthority>
+     * @var list<TimestampAuthorityInterface>
      */
     private array $authorities = [];
 
@@ -75,12 +78,15 @@ final class SealAuditLogsHandlerTest extends TestCase
         $connection->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
         $logger = new MemoryLogger();
 
+        $thrown = null;
+
         try {
             new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
-            $this->fail('The failure of a table should be thrown.');
         } catch (\Throwable $throwable) {
-            $this->assertNotInstanceOf(\LogicException::class, $throwable);
+            $thrown = $throwable;
         }
+
+        $this->assertInstanceOf(DBALException::class, $thrown, 'The failure of a table is thrown.');
 
         $errors = $logger->records('Audit table "{table}" could not be sealed: {error}');
         $this->assertCount(1, $errors);
@@ -143,6 +149,38 @@ final class SealAuditLogsHandlerTest extends TestCase
         new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
         $this->assertTrue($manager->getCheckpoints($this->auditTable(Post::class))[0]->isTimestampedBy('down'));
         $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)));
+    }
+
+    public function testATableThatCannotBeTimestampedDoesNotStopTheOthers(): void
+    {
+        $this->authorChained = true;
+        $this->authorities = [new class implements TimestampAuthorityInterface {
+            public function getName(): string
+            {
+                return 'broken';
+            }
+
+            public function timestamp(string $hash): Timestamp
+            {
+                throw new \UnexpectedValueException('Unexpected answer.');
+            }
+        }];
+        $this->rebuildProvider();
+        $this->writeAuthorAndPost();
+        $logger = new MemoryLogger();
+        $thrown = null;
+
+        try {
+            new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
+        } catch (\Throwable $throwable) {
+            $thrown = $throwable;
+        }
+
+        $this->assertInstanceOf(\UnexpectedValueException::class, $thrown, 'The failure is thrown.');
+        $this->assertCount(2, $logger->records('The checkpoints of audit table "{table}" could not be timestamped: {error}'), 'Both tables were tried.');
+        $manager = new IntegrityManager($this->provider);
+        $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Author::class)));
+        $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)), 'The other tables are sealed.');
     }
 
     public function testSealingNeedsASigningKey(): void
