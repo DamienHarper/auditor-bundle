@@ -10,7 +10,11 @@ return RectorConfig::configure()
     ->withSkip([
         __DIR__.'/tests/App/var/*',
         // Messenger resolves the handled message from the first __invoke() parameter.
-        RemoveUnusedPublicMethodParameterRector::class => [__DIR__.'/src/Retention/PruneAuditLogsHandler.php'],
+        RemoveUnusedPublicMethodParameterRector::class => [
+            __DIR__.'/src/Retention/PruneAuditLogsHandler.php',
+            __DIR__.'/src/Integrity/SealAuditLogsHandler.php',
+            __DIR__.'/src/Integrity/VerifyAuditLogsHandler.php',
+        ],
     ])
     ->withPhpSets(php84: true)
     ->withPreparedSets(

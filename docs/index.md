@@ -29,6 +29,7 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 🤖 **MCP server** - Let AI assistants read the audit log, read-only, over stdio (`audit:mcp`) or HTTP
 - 🧭 **Blame contexts** - Record how a change was made (console command, Messenger message, import…)
 - 🗑️ **Scheduled retention** - Prune old audit entries with Symfony Scheduler
+- 🔗 **Verifiable integrity** - Hash chain and signed checkpoints, sealed on a schedule, checked by `audit:verify` (opt-in)
 - 🖥️ **Console support** - Tracks changes made via console commands
 - 🌍 **Internationalization** - Translations for 9 languages
 - ⚙️ **YAML configuration** - Simple configuration via `dh_auditor.yaml`
@@ -100,7 +101,7 @@ flowchart TB
 - 🔧 [Customization](customization/index.md)
 - 👁️ [Audit Viewer](viewer/index.md)
 - 🤖 [MCP Server](mcp/index.md)
-- 🧹 [Retention](maintenance/retention.md), [Snapshots](maintenance/snapshots.md) and [Export](maintenance/export.md)
+- 🧹 [Retention](maintenance/retention.md), [Snapshots](maintenance/snapshots.md), [Export](maintenance/export.md) and [Integrity](maintenance/integrity.md)
 - 🧪 [Testing](testing.md)
 - ⬆️ [Upgrade Guides](upgrade/index.md)
 
