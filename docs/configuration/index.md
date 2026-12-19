@@ -709,7 +709,7 @@ Notes:
   allowed keys, cron expression, a schedule without `signing_key`) are checked when the container is built.
 - A scheduled verification logs one message per table on the `auditor` channel (`info`, or `error` with the first
   violations) and dispatches a `ChainVerifiedEvent` with the report: a violation does not fail the run, a table that
-  cannot be read does.
+  cannot be read does, and so does a listener of the event that fails (logged; the other tables are still verified).
 - The timestamp authorities given by URL need `symfony/http-client`, `psr/http-client` and `nyholm/psr7` (checked
   when the container is built); they use the `http_client` service when there is one.
 - The provider options `integrity_signing_key`, `integrity_verify_keys` and `integrity_timestamp_*` are set in this

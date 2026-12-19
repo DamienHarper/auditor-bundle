@@ -97,7 +97,13 @@ final readonly class VerifyAuditLogsHandler
                 $this->logger->error('Audit table "{table}" failed its verification: {violation_count} violation(s).', $context);
             }
 
-            $this->dispatcher->dispatch(new ChainVerifiedEvent($report));
+            // a listener that fails (an alert that cannot be sent) does not stop the verification of the other tables
+            try {
+                $this->dispatcher->dispatch(new ChainVerifiedEvent($report));
+            } catch (\Throwable $throwable) {
+                $this->logger->error('A listener of ChainVerifiedEvent failed for audit table "{table}": {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
+                $failure ??= $throwable;
+            }
         }
 
         if ($failure instanceof \Throwable) {

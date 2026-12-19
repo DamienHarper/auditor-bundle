@@ -154,8 +154,8 @@ php bin/console audit:verify --anchor=/mnt/worm/audit-checkpoints.ndjson
 
 Every checkpoint of the copy must be in the database, unchanged. A relative `anchor.path` is resolved against the
 project directory, so that the web requests, the workers and the commands write to the same file. The copy is made
-before the listeners of the application (priority 1024), so that one of them that fails or stops the propagation does
-not skip it; its failure is thrown after them (a publisher that cannot be built only fails itself), so that it does not
+before the listeners of the application (priority 1024), so that one of them that fails does not skip it (the event
+cannot be stopped); its failure is thrown after them (a publisher that cannot be built only fails itself), so that it does not
 skip them either. A publication that fails is logged and fails the seal; the next scheduled seal appends the
 checkpoints missing from the file to it, those of the tables sealed before `anchor.path` was set included. A file
 that does not exist is not written again from the database (a warning is logged). The other publishers get each checkpoint once: republish one
@@ -213,7 +213,7 @@ writes.
 The bundle can verify the chains on a schedule too, on the same schedule as the seals (`verify.schedule`; with
 `anchor.path`, against the anchored copy). Each table is logged on the `auditor` channel, as an `error` with its
 first violations when something was found, and a `DH\Auditor\Event\ChainVerifiedEvent` is dispatched with its
-report, to alert. An anchored copy that cannot be read, or that does not exist although a table has checkpoints, is
+report, to alert (a listener that fails is logged and fails the run, once every table is verified). An anchored copy that cannot be read, or that does not exist although a table has checkpoints, is
 an `anchor_unavailable` violation of each table verified without it (in the report of the event, and in the log):
 
 ```yaml

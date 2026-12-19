@@ -13,8 +13,8 @@ use DH\AuditorBundle\Tests\Integrity\CheckpointAnchorListenerTest;
  * Copies each checkpoint, once committed, outside of the database ("providers.doctrine.integrity.anchor"): to the
  * file of "anchor.path", then to each of the "anchor.publishers".
  *
- * The copy is made before the listeners of the application (PRIORITY), so that one of them that fails or stops the
- * propagation does not skip it. Every publisher is tried, a publisher that cannot be built included; the first
+ * The copy is made before the listeners of the application (PRIORITY), so that one of them that fails does not skip it
+ * (the event cannot be stopped). Every publisher is tried, a publisher that cannot be built included; the first
  * failure is then thrown after the listeners of the application (FAILURE_PRIORITY), so that a copy that fails does not
  * skip them either, and the provider reports the checkpoint as stored but not published (CheckpointDispatchException):
  * "audit:checkpoint" exits with 1.
@@ -24,7 +24,7 @@ use DH\AuditorBundle\Tests\Integrity\CheckpointAnchorListenerTest;
 final readonly class CheckpointAnchorListener
 {
     /**
-     * Priority of the copy: before the listeners of the application, one of which could fail or stop the propagation.
+     * Priority of the copy: before the listeners of the application, one of which could fail.
      */
     public const int PRIORITY = 1_024;
 

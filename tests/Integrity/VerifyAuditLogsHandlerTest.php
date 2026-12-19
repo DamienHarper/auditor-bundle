@@ -163,6 +163,41 @@ final class VerifyAuditLogsHandlerTest extends TestCase
         $this->assertCount(1, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'), 'The other tables are verified.');
     }
 
+    public function testAListenerThatFailsDoesNotStopTheVerificationOfTheOthers(): void
+    {
+        $this->writeAuthorAndPost();
+        $logger = new MemoryLogger();
+        $dispatcher = new EventDispatcher();
+        $reports = [];
+        $alerts = [];
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$reports): void {
+            $reports[] = $event->report->auditTable;
+        });
+        // an alert that cannot be sent, for each table
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$alerts): void {
+            $alerts[] = $alert = new \RuntimeException('Unreachable alerting for '.$event->report->auditTable.'.');
+
+            throw $alert;
+        });
+
+        $thrown = null;
+
+        try {
+            new VerifyAuditLogsHandler($this->provider, $dispatcher, logger: $logger)(new VerifyAuditLogsMessage());
+        } catch (\Throwable $throwable) {
+            $thrown = $throwable;
+        }
+
+        $this->assertSame([$this->auditTable(Author::class), $this->auditTable(Post::class)], $reports, 'Every table is verified.');
+        $this->assertCount(2, $alerts);
+        $this->assertSame($alerts[0], $thrown, 'The first failure is thrown.');
+        $failures = $logger->records('A listener of ChainVerifiedEvent failed for audit table "{table}": {error}');
+        $this->assertCount(2, $failures);
+        $this->assertSame('error', $failures[0]['level']);
+        $this->assertSame($this->auditTable(Author::class), $failures[0]['context']['table']);
+        $this->assertSame($alerts[0], $failures[0]['context']['exception']);
+    }
+
     public function testOnlyTheFirstFindingsAreLogged(): void
     {
         $entityManager = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager();
