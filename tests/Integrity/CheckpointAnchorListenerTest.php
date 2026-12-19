@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\Integrity;
 
 use DH\Auditor\Event\CheckpointCreatedEvent;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\AuditorBundle\Integrity\CheckpointAnchorListener;
 use DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
 use PHPUnit\Framework\Attributes\Small;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,5 +37,20 @@ final class CheckpointAnchorListenerTest extends TestCase
 
         new CheckpointAnchorListener([$up])(new CheckpointCreatedEvent($checkpoint));
         $this->assertCount(2, $up->published);
+    }
+
+    #[TestWith(['/mnt/worm/checkpoints.ndjson', '/mnt/worm/checkpoints.ndjson'])]
+    #[TestWith(['C:\audit\checkpoints.ndjson', 'C:\audit\checkpoints.ndjson'])]
+    #[TestWith(['c:/audit/checkpoints.ndjson', 'c:/audit/checkpoints.ndjson'])]
+    #[TestWith(['\\\server\share\checkpoints.ndjson', '\\\server\share\checkpoints.ndjson'])]
+    #[TestWith(['s3://bucket/checkpoints.ndjson', 's3://bucket/checkpoints.ndjson'])]
+    #[TestWith(['var/checkpoints.ndjson', '/app/var/checkpoints.ndjson'])]
+    #[TestWith(['checkpoints.ndjson', '/app/checkpoints.ndjson'])]
+    #[TestWith(['./var/c:/checkpoints.ndjson', '/app/./var/c:/checkpoints.ndjson'])]
+    public function testARelativePathIsResolvedAgainstTheProjectDirectory(string $path, string $resolved): void
+    {
+        $log = CheckpointAnchorListener::log($path, '/app/');
+
+        $this->assertSame($resolved, new \ReflectionProperty(NdjsonCheckpointLog::class, 'path')->getValue($log));
     }
 }

@@ -6,7 +6,10 @@ namespace DH\AuditorBundle\Tests\Integrity;
 
 use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Exception\CheckpointDispatchException;
+use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Exception\TimestampException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
+use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointKind;
 use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\SignatureStatus;
@@ -79,14 +82,19 @@ final class SealAuditLogsHandlerTest extends TestCase
         $logger = new MemoryLogger();
 
         $thrown = null;
+        // a copy that does not exist: only the tables with checkpoints are reported
+        $log = new NdjsonCheckpointLog(sys_get_temp_dir().'/dh_auditor_bundle_anchor_'.bin2hex(random_bytes(4)).'.ndjson');
 
         try {
-            new SealAuditLogsHandler($this->provider, $logger)(new SealAuditLogsMessage());
+            new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
         } catch (\Throwable $throwable) {
             $thrown = $throwable;
         }
 
         $this->assertInstanceOf(DBALException::class, $thrown, 'The failure of a table is thrown.');
+        $anchorErrors = $logger->records('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}');
+        $this->assertCount(1, $anchorErrors);
+        $this->assertSame($this->auditTable(Post::class), $anchorErrors[0]['context']['table']);
 
         $errors = $logger->records('Audit table "{table}" could not be sealed: {error}');
         $this->assertCount(1, $errors);
@@ -97,6 +105,7 @@ final class SealAuditLogsHandlerTest extends TestCase
     public function testAListenerThatFailsDoesNotStopTheOtherTables(): void
     {
         $this->authorChained = true;
+        $this->authorities = [new FakeTimestampAuthority('up')];
         $this->rebuildProvider();
         $this->writeAuthorAndPost();
         $this->provider->getAuditor()->getEventDispatcher()->addListener(CheckpointCreatedEvent::class, static function (): never {
@@ -116,9 +125,54 @@ final class SealAuditLogsHandlerTest extends TestCase
         $this->assertCount(2, $errors, 'Both tables were tried.');
         $this->assertSame('Unreachable storage.', $errors[0]['context']['error']);
         $this->assertSame([], $logger->records('Audit table "{table}" could not be sealed: {error}'), 'The checkpoints are stored.');
+        $this->assertSame([], $logger->records('Audit table "{table}" already sealed.'));
         $manager = new IntegrityManager($this->provider);
         $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Author::class)));
         $this->assertCount(1, $manager->getCheckpoints($this->auditTable(Post::class)));
+        $this->assertTrue($manager->getCheckpoints($this->auditTable(Author::class))[0]->isTimestampedBy('up'), 'A checkpoint whose publication failed is timestamped.');
+        $this->assertTrue($manager->getCheckpoints($this->auditTable(Post::class))[0]->isTimestampedBy('up'));
+    }
+
+    public function testTheCheckpointsMissingFromTheAnchoredCopyAreAppendedToIt(): void
+    {
+        $path = sys_get_temp_dir().'/dh_auditor_bundle_anchor_'.bin2hex(random_bytes(4)).'.ndjson';
+        $log = new NdjsonCheckpointLog($path);
+        $this->writeAuthorAndPost();
+        $manager = new IntegrityManager($this->provider);
+        $logger = new MemoryLogger();
+
+        try {
+            // a copy that does not exist is not written again from the database
+            $manager->seal($this->auditTable(Post::class));
+
+            try {
+                new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
+                $this->fail('A copy that does not exist must fail the run.');
+            } catch (InvalidArgumentException $invalidArgumentException) {
+                $this->assertStringContainsString('cannot be read', $invalidArgumentException->getMessage());
+            }
+
+            $this->assertCount(1, $logger->records('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}'));
+            $this->assertFalse($log->exists());
+
+            // the publication of the first checkpoint failed: the next run appends it, with its own
+            touch($path);
+            $this->writeAuthorAndPost();
+            new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
+            $this->assertSame(array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $manager->getCheckpoints($this->auditTable(Post::class))), array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $log->read()));
+            $this->assertCount(2, $log->read());
+            $appended = $logger->records('{count} checkpoint(s) of audit table "{table}" missing from the anchored copy appended to it.');
+            $this->assertCount(1, $appended);
+            $this->assertSame(2, $appended[0]['context']['count']);
+            $this->assertTrue($manager->verify($this->auditTable(Post::class), anchored: $log->read())->isValid());
+
+            // nothing missing
+            new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
+            $this->assertCount(2, $log->read());
+            $this->assertCount(1, $logger->records('{count} checkpoint(s) of audit table "{table}" missing from the anchored copy appended to it.'));
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function testTheCheckpointsAreTimestamped(): void

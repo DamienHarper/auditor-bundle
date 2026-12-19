@@ -1024,7 +1024,8 @@ class DHAuditorBundle extends AbstractBundle
         $publishers = array_map(static fn (string $publisher): Reference => new Reference($publisher), $config['publishers']);
         if (null !== $config['path']) {
             $services->set('dh_auditor.integrity.anchor_log', NdjsonCheckpointLog::class)
-                ->args([$config['path']])
+                ->factory([CheckpointAnchorListener::class, 'log'])
+                ->args([$config['path'], '%kernel.project_dir%'])
             ;
             array_unshift($publishers, new Reference('dh_auditor.integrity.anchor_log'));
         }
@@ -1035,7 +1036,7 @@ class DHAuditorBundle extends AbstractBundle
 
         $services->set(CheckpointAnchorListener::class)
             ->args([$publishers])
-            ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => '__invoke'])
+            ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => '__invoke', 'priority' => CheckpointAnchorListener::PRIORITY])
         ;
     }
 
@@ -1055,6 +1056,7 @@ class DHAuditorBundle extends AbstractBundle
                 ->args([
                     new Reference(DoctrineProvider::class),
                     new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    null === $anchorPath ? null : new Reference('dh_auditor.integrity.anchor_log'),
                 ])
                 ->tag('messenger.message_handler')
                 ->tag('monolog.logger', ['channel' => 'auditor'])

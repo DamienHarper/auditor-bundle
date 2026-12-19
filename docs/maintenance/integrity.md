@@ -148,8 +148,16 @@ commit it to a Git repository. `anchor.publishers` lists other services implemen
 php bin/console audit:verify --anchor=/mnt/worm/audit-checkpoints.ndjson
 ```
 
-Every checkpoint of the copy must be in the database, unchanged. A `CheckpointCreatedEvent` is dispatched on the event
-dispatcher of the application after each checkpoint is committed, for any other use:
+Every checkpoint of the copy must be in the database, unchanged. A relative `anchor.path` is resolved against the
+project directory, so that the web requests, the workers and the commands write to the same file. The copy is made
+before the listeners of the application (priority 1024), so that one of them that fails does not skip it. A publication
+that fails is logged and fails the seal; the next scheduled seal appends the checkpoints missing from the file to it
+(never to a file that does not exist: a copy that was deleted is not written again from the database). The other
+publishers get each checkpoint once: republish one they missed yourself (`$publisher->publish($checkpoint)`, from
+`IntegrityManager::getCheckpoints()`).
+
+A `CheckpointCreatedEvent` is dispatched on the event dispatcher of the application after each checkpoint is
+committed, for any other use:
 
 ```php
 use DH\Auditor\Event\CheckpointCreatedEvent;
@@ -200,7 +208,8 @@ writes.
 The bundle can verify the chains on a schedule too, on the same schedule as the seals (`verify.schedule`; with
 `anchor.path`, against the anchored copy). Each table is logged on the `auditor` channel, as an `error` with its
 first violations when something was found, and a `DH\Auditor\Event\ChainVerifiedEvent` is dispatched with its
-report, to alert:
+report, to alert. An anchored copy that cannot be read, or that does not exist although a table has checkpoints, is
+logged as an `error` and fails the run, the tables being verified without it:
 
 ```yaml
             integrity:

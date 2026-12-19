@@ -47,19 +47,22 @@ final readonly class VerifyAuditLogsHandler
      * then its error is thrown (so that Messenger reports the run as failed). A violation is not an error of the run:
      * it is logged and dispatched.
      *
-     * @throws \Throwable the anchored copy cannot be read, or the first error of a table
+     * @throws \Throwable the anchored copy cannot be read (or does not exist although a table has checkpoints), or the
+     *                    first error of a table
      */
     #[AsMessageHandler]
     public function __invoke(VerifyAuditLogsMessage $message): void
     {
+        // a copy that cannot be read does not stop the verification: the tables are verified without it
         $anchored = null;
+        $anchorFailure = null;
         if ($this->anchor instanceof NdjsonCheckpointLog) {
             try {
-                $anchored = $this->anchor->read();
+                // created by the first checkpoint published: a table without checkpoint has nothing to compare
+                $anchored = $this->anchor->exists() ? $this->anchor->read() : null;
             } catch (\Throwable $throwable) {
-                $this->logger->error('The anchored copy of the checkpoints could not be read: {error}', ['error' => $throwable->getMessage(), 'exception' => $throwable]);
-
-                throw $throwable;
+                $this->logger->error('The anchored copy of the checkpoints could not be read, the tables are verified without it: {error}', ['error' => $throwable->getMessage(), 'exception' => $throwable]);
+                $anchorFailure = $throwable;
             }
         }
 
@@ -67,6 +70,11 @@ final readonly class VerifyAuditLogsHandler
         $failure = null;
         foreach (array_keys($manager->getChainedTables()) as $auditTable) {
             try {
+                if ($this->anchor instanceof NdjsonCheckpointLog && null === $anchored && !$anchorFailure instanceof \Throwable && [] !== $manager->getCheckpoints($auditTable)) {
+                    $anchorFailure = new \RuntimeException(\sprintf('The anchored copy of the checkpoints does not exist, although audit table "%s" has checkpoints: they were never published, or the copy was deleted.', $auditTable));
+                    $this->logger->error($anchorFailure->getMessage(), ['table' => $auditTable, 'exception' => $anchorFailure]);
+                }
+
                 $report = $manager->verify($auditTable, $this->fromLastSeal, $anchored);
             } catch (\Throwable $throwable) {
                 $this->logger->error('Audit table "{table}" could not be verified: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
@@ -87,6 +95,7 @@ final readonly class VerifyAuditLogsHandler
             $this->dispatcher->dispatch(new ChainVerifiedEvent($report));
         }
 
+        $failure = $anchorFailure ?? $failure;
         if ($failure instanceof \Throwable) {
             throw $failure;
         }

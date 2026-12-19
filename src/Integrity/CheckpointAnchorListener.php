@@ -6,6 +6,7 @@ namespace DH\AuditorBundle\Integrity;
 
 use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\AuditorBundle\Tests\Integrity\CheckpointAnchorListenerTest;
 
 /**
@@ -19,6 +20,11 @@ use DH\AuditorBundle\Tests\Integrity\CheckpointAnchorListenerTest;
  */
 final readonly class CheckpointAnchorListener
 {
+    /**
+     * Priority of the listener: before those of the application, one of which could fail or stop the propagation.
+     */
+    public const int PRIORITY = 1_024;
+
     /**
      * @param iterable<CheckpointPublisherInterface> $publishers
      */
@@ -41,5 +47,18 @@ final readonly class CheckpointAnchorListener
         if ($failure instanceof \Throwable) {
             throw $failure;
         }
+    }
+
+    /**
+     * The file of "anchor.path": a relative path is resolved against the project directory, so that every process
+     * (web, worker, command) writes to the same file whatever its working directory.
+     *
+     * @internal factory of the service
+     */
+    public static function log(string $path, string $projectDir): NdjsonCheckpointLog
+    {
+        $absolute = str_starts_with($path, '/') || str_starts_with($path, '\\') || 1 === preg_match('#^([A-Za-z]:[\\\/]|[A-Za-z][A-Za-z0-9+.-]*://)#', $path);
+
+        return new NdjsonCheckpointLog($absolute ? $path : mb_rtrim($projectDir, '/\\').'/'.$path);
     }
 }

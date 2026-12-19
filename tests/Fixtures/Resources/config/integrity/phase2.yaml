@@ -16,7 +16,7 @@ dh_auditor:
                     trusted_certificates: '/etc/tsa/root.pem'
                     untrusted_certificates: ['/etc/tsa/intermediate.pem']
                 anchor:
-                    path: '%kernel.project_dir%/var/checkpoints.ndjson'
+                    path: 'var/checkpoints.ndjson'
                     publishers: ['@app.memory_publisher', 'app.memory_publisher']
                 verify:
                     schedule: '0 3 * * *'

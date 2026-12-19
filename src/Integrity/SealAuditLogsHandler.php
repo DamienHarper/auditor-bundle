@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Integrity;
 
 use DH\Auditor\Exception\CheckpointDispatchException;
+use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\CheckpointSigner;
 use DH\Auditor\Provider\Doctrine\Configuration;
@@ -17,7 +18,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Seals every chained audit table with a signed checkpoint of its last entry, then timestamps its checkpoints, as
- * "audit:checkpoint" does.
+ * "audit:checkpoint" does. With "anchor.path", the checkpoints missing from the anchored copy (a publication that
+ * failed) are then appended to it.
  *
  * A table whose last entry is already sealed is left as it is. Two runs never conflict: the checkpoint of a table
  * is written under the lock of its chain head.
@@ -31,6 +33,7 @@ final readonly class SealAuditLogsHandler
     public function __construct(
         private DoctrineProvider $provider,
         ?LoggerInterface $logger = null,
+        private ?NdjsonCheckpointLog $anchor = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -61,8 +64,7 @@ final readonly class SealAuditLogsHandler
                 // sealed: only its publication failed
                 $this->logger->error('Audit table "{table}" sealed up to entry {entry}, but a listener of CheckpointCreatedEvent failed: {error}', ['table' => $auditTable, 'entry' => $checkpointDispatchException->checkpoint->entryId, 'checkpoint' => $checkpointDispatchException->checkpoint->id, 'error' => $checkpointDispatchException->getPrevious()?->getMessage(), 'exception' => $checkpointDispatchException]);
                 $failure ??= $checkpointDispatchException;
-
-                continue;
+                $checkpoint = false;
             } catch (\Throwable $throwable) {
                 $this->logger->error('Audit table "{table}" could not be sealed: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;
@@ -72,18 +74,47 @@ final readonly class SealAuditLogsHandler
 
             if ($checkpoint instanceof Checkpoint) {
                 $this->logger->info('Audit table "{table}" sealed up to entry {entry}.', ['table' => $auditTable, 'entry' => $checkpoint->entryId]);
-            } else {
+            } elseif (null === $checkpoint) {
                 $this->logger->info('Audit table "{table}" already sealed.', ['table' => $auditTable]);
             }
 
-            // every table is timestamped, whatever failed before
+            // every table is timestamped, whatever failed before (its publication included)
             $timestampFailure = $this->timestamp($manager, $auditTable);
             $failure ??= $timestampFailure;
+            $anchorFailure = $this->anchor($manager, $auditTable);
+            $failure ??= $anchorFailure;
         }
 
         if ($failure instanceof \Throwable) {
             throw $failure;
         }
+    }
+
+    /**
+     * Appends the checkpoints of the table missing from the anchored copy (a publication that failed, in this run or an
+     * earlier one); returns the failure. A copy that does not exist is not written again from the database: its
+     * checkpoints may have been deleted too.
+     */
+    private function anchor(IntegrityManager $manager, string $auditTable): ?\Throwable
+    {
+        if (!$this->anchor instanceof NdjsonCheckpointLog) {
+            return null;
+        }
+
+        try {
+            // sealed: the table has a checkpoint
+            $published = $this->anchor->publishMissing($manager->getCheckpoints($auditTable));
+        } catch (\Throwable $throwable) {
+            $this->logger->error('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
+
+            return $throwable;
+        }
+
+        if ([] !== $published) {
+            $this->logger->warning('{count} checkpoint(s) of audit table "{table}" missing from the anchored copy appended to it.', ['table' => $auditTable, 'count' => \count($published), 'checkpoints' => array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $published)]);
+        }
+
+        return null;
     }
 
     /**

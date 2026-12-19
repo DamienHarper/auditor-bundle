@@ -105,6 +105,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertArrayHasKey(SealAuditLogsHandler::class, self::$definitions);
         $this->assertArrayHasKey('messenger.message_handler', self::$definitions[SealAuditLogsHandler::class]['tags']);
         $this->assertSame([['channel' => 'auditor']], self::$definitions[SealAuditLogsHandler::class]['tags']['monolog.logger'] ?? null);
+        $this->assertNull(self::$definitions[SealAuditLogsHandler::class]['arguments'][2], 'No anchored copy to complete without "anchor.path".');
         $this->assertArrayHasKey('messenger.transport.scheduler_'.IntegritySchedule::NAME, self::$definitions);
     }
 
@@ -131,6 +132,8 @@ final class IntegrityConfigurationTest extends KernelTestCase
 
         $listener = $container->get(CheckpointAnchorListener::class);
         $this->assertInstanceOf(CheckpointAnchorListener::class, $listener);
+        $this->assertSame([['event' => CheckpointCreatedEvent::class, 'method' => '__invoke', 'priority' => CheckpointAnchorListener::PRIORITY]], self::$definitions[CheckpointAnchorListener::class]['tags']['kernel.event_listener'], 'The copy is made before the listeners of the application.');
+        // a relative path, resolved against the project directory
         $path = $container->getParameter('kernel.project_dir').'/var/checkpoints.ndjson';
         @unlink($path);
 
@@ -149,6 +152,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertArrayHasKey(VerifyAuditLogsHandler::class, self::$definitions);
         $this->assertTrue(self::$definitions[VerifyAuditLogsHandler::class]['arguments'][2], 'from_last_seal');
         $this->assertSame('dh_auditor.integrity.anchor_log', (string) self::$definitions[VerifyAuditLogsHandler::class]['arguments'][3], 'The verification compares with the anchored copy.');
+        $this->assertSame('dh_auditor.integrity.anchor_log', (string) self::$definitions[SealAuditLogsHandler::class]['arguments'][2], 'The seals complete the anchored copy.');
         $this->assertSame([['channel' => 'auditor']], self::$definitions[VerifyAuditLogsHandler::class]['tags']['monolog.logger'] ?? null);
     }
 
@@ -370,7 +374,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $kernel->addTestCompilerPass(new class implements CompilerPassInterface {
                 public function process(ContainerBuilder $container): void
                 {
-                    foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME, 'dh_auditor.integrity.timestamp_client', 'dh_auditor.integrity.timestamp_authority.0'] as $id) {
+                    foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, CheckpointAnchorListener::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME, 'dh_auditor.integrity.timestamp_client', 'dh_auditor.integrity.timestamp_authority.0'] as $id) {
                         if ($container->hasDefinition($id)) {
                             $definition = $container->getDefinition($id);
                             IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags());
