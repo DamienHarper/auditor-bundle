@@ -12,7 +12,9 @@ use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\DefaultSchemaSetupTrait;
 use DH\AuditorBundle\Retention\PruneAuditLogsHandler;
 use DH\AuditorBundle\Retention\PruneAuditLogsMessage;
+use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Lock\LockFactory;
@@ -71,6 +73,46 @@ final class PruneAuditLogsHandlerTest extends TestCase
         $this->assertTrue($this->lockFactory->createLock(PruneAuditLogsHandler::LOCK_NAME)->acquire());
     }
 
+    public function testAnEntityThatCannotBePrunedDoesNotStopTheOthers(): void
+    {
+        $this->setEntityOptions([Author::class => ['max_entries' => 1], Post::class => ['max_entries' => 1]]);
+        $this->insertEntries(Post::class, ['p1' => 'P3Y', 'p2' => 'P1D']);
+        // the audit table of the authors, pruned first, is gone
+        $this->provider->getStorageServiceForEntity(Author::class)->getEntityManager()->getConnection()->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
+        $logger = new MemoryLogger();
+
+        try {
+            $this->createHandler(logger: $logger)(new PruneAuditLogsMessage());
+            $this->fail('The error of an entity must fail the run.');
+        } catch (\Throwable $throwable) {
+            $this->assertNotInstanceOf(AssertionFailedError::class, $throwable);
+        }
+
+        $this->assertSame(['p2'], $this->remainingEntries(Post::class));
+        $failures = $logger->records('Audit logs of "{entity}" could not be pruned: {error}');
+        $this->assertCount(1, $failures);
+        $this->assertSame('error', $failures[0]['level']);
+        $this->assertSame(Author::class, $failures[0]['context']['entity']);
+        $this->assertSame($throwable, $failures[0]['context']['exception']);
+        $this->assertCount(1, $logger->records('Audit logs of "{entity}" pruned.'));
+
+        // both fail: the first error is thrown
+        $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection()->executeStatement('DROP TABLE '.$this->auditTable(Post::class));
+        $logger->reset();
+
+        try {
+            $this->createHandler(logger: $logger)(new PruneAuditLogsMessage());
+            $this->fail('The errors of the entities must fail the run.');
+        } catch (\Throwable $throwable) {
+            $this->assertNotInstanceOf(AssertionFailedError::class, $throwable);
+        }
+
+        $failures = $logger->records('Audit logs of "{entity}" could not be pruned: {error}');
+        $this->assertCount(2, $failures);
+        $this->assertSame($throwable, $failures[0]['context']['exception']);
+        $this->assertTrue($this->lockFactory->createLock(PruneAuditLogsHandler::LOCK_NAME)->acquire());
+    }
+
     public function testPruningIsSkippedWhileAuditCleanIsRunning(): void
     {
         $this->setEntityOptions([Post::class => ['max_entries' => 1]]);
@@ -111,9 +153,9 @@ final class PruneAuditLogsHandlerTest extends TestCase
         $this->provider->getConfiguration()->setEntities($entities);
     }
 
-    private function createHandler(?string $defaultMaxAge = null): PruneAuditLogsHandler
+    private function createHandler(?string $defaultMaxAge = null, ?MemoryLogger $logger = null): PruneAuditLogsHandler
     {
-        return new PruneAuditLogsHandler($this->provider, $defaultMaxAge, null, $this->lockFactory);
+        return new PruneAuditLogsHandler($this->provider, $defaultMaxAge, $logger, $this->lockFactory);
     }
 
     private function auditTable(string $entity): string

@@ -1,0 +1,9 @@
+dh_auditor:
+    providers:
+        doctrine:
+            entities:
+                DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post: ~
+                DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author:
+                    integrity: false
+            integrity: true
+            integrity_signing_key: 'x'

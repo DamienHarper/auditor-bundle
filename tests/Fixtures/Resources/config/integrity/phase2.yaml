@@ -1,0 +1,38 @@
+dh_auditor:
+    providers:
+        doctrine:
+            entities:
+                DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post: ~
+            integrity:
+                enabled: true
+                signing_key: 'YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIt8EEl8AFa+0fOhTrvh3IJT/lJjBTLG54SlzwpJ9oPpg=='
+                checkpoint:
+                    schedule: '*/5 * * * *'
+                timestamp:
+                    authorities:
+                        - 'https://tsa.example.com/tsr'
+                        - { url: 'https://other.example.com/tsr', policy: '1.2.3.4', name: other }
+                        - { service: '@app.fake_tsa' }
+                    trusted_certificates: '/etc/tsa/root.pem'
+                    untrusted_certificates: ['/etc/tsa/intermediate.pem']
+                anchor:
+                    path: 'var/checkpoints.ndjson'
+                    publishers: ['@app.memory_publisher', 'app.broken_publisher', 'app.memory_publisher']
+                verify:
+                    schedule: '0 3 * * *'
+                    from_last_seal: true
+
+services:
+    app.fake_tsa:
+        class: DH\Auditor\Tests\Provider\Doctrine\Fixtures\Integrity\FakeTimestampAuthority
+        arguments: ['fake']
+    app.memory_publisher:
+        class: DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher
+        public: true
+    app.broken_publisher:
+        class: DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher
+        factory: ['DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher', 'broken']
+    # the failures of the copy are logged
+    logger:
+        class: DH\AuditorBundle\Tests\App\Logger\MemoryLogger
+        public: true

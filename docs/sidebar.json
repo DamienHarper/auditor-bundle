@@ -84,7 +84,8 @@
     "items": [
       "maintenance/retention",
       "maintenance/snapshots",
-      "maintenance/export"
+      "maintenance/export",
+      "maintenance/integrity"
     ]
   },
   {
