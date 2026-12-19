@@ -8,6 +8,8 @@ use DH\Auditor\Event\CheckpointCreatedEvent;
 use DH\Auditor\Integrity\Anchor\CheckpointPublisherInterface;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\AuditorBundle\Tests\Integrity\CheckpointAnchorListenerTest;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Copies each checkpoint, once committed, outside of the database ("providers.doctrine.integrity.anchor"): to the
@@ -38,14 +40,17 @@ final readonly class CheckpointAnchorListener
      */
     private \WeakMap $failures;
 
+    private LoggerInterface $logger;
+
     /**
      * @param iterable<CheckpointPublisherInterface|(\Closure(): CheckpointPublisherInterface)> $publishers built at
      *                                                                                                      each use when
      *                                                                                                      given as closures
      */
-    public function __construct(private iterable $publishers)
+    public function __construct(private iterable $publishers, ?LoggerInterface $logger = null)
     {
         $this->failures = new \WeakMap();
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**
@@ -58,6 +63,9 @@ final readonly class CheckpointAnchorListener
             try {
                 ($publisher instanceof \Closure ? $publisher() : $publisher)->publish($event->checkpoint);
             } catch (\Throwable $throwable) {
+                // logged at once: a listener of the application that fails afterwards would keep throwFailure() from
+                // running, and its error alone would be thrown
+                $this->logger->error('The checkpoint #{checkpoint} of audit table "{table}" could not be copied outside the database: {error}', ['checkpoint' => $event->checkpoint->id, 'table' => $event->checkpoint->auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;
             }
         }

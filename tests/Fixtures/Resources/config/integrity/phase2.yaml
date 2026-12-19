@@ -32,3 +32,7 @@ services:
     app.broken_publisher:
         class: DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher
         factory: ['DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher', 'broken']
+    # the failures of the copy are logged
+    logger:
+        class: DH\AuditorBundle\Tests\App\Logger\MemoryLogger
+        public: true

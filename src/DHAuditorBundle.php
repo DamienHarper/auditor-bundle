@@ -1037,7 +1037,8 @@ class DHAuditorBundle extends AbstractBundle
         }
 
         $services->set(CheckpointAnchorListener::class)
-            ->args([$publishers])
+            ->args([$publishers, new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)])
+            ->tag('monolog.logger', ['channel' => 'auditor'])
             ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => '__invoke', 'priority' => CheckpointAnchorListener::PRIORITY])
             ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => 'throwFailure', 'priority' => CheckpointAnchorListener::FAILURE_PRIORITY])
         ;

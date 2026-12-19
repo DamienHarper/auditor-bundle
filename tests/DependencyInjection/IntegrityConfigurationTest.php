@@ -27,6 +27,7 @@ use DH\AuditorBundle\Integrity\CheckpointAnchorListener;
 use DH\AuditorBundle\Integrity\IntegritySchedule;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
 use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
+use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
 use DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
@@ -156,6 +157,9 @@ final class IntegrityConfigurationTest extends KernelTestCase
             }
 
             $this->assertSame([7], $heard, 'A copy that fails does not skip the listeners of the application.');
+            $logger = $container->get('logger');
+            $this->assertInstanceOf(MemoryLogger::class, $logger);
+            $this->assertCount(1, $logger->records('The checkpoint #{checkpoint} of audit table "{table}" could not be copied outside the database: {error}'), 'The failure is logged at once.');
             $publisher = $container->get('app.memory_publisher');
             $this->assertInstanceOf(MemoryCheckpointPublisher::class, $publisher);
             $this->assertSame([$checkpoint], $publisher->published, 'A publisher listed twice publishes once; one that cannot be built fails alone.');
