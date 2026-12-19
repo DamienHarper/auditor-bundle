@@ -394,7 +394,8 @@ final class RenameUserTest extends KernelTestCase
 
 - Turning `integrity` on without running the schema update (`hash` / `previous_hash` columns, `audit_chain` and
   `audit_checkpoint` tables), or on PostgreSQL / MariaDB 11.6+ in REPEATABLE READ (READ COMMITTED needed), or with
-  an audit table stored on another connection than its entity (refused). Turning it off for a chained table is
+  an audit table stored on another connection than its entity (refused), or two storages with a chained audit table of
+  the same name (refused). Turning it off for a chained table is
   refused by the schema update. Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/maintenance/integrity
 - Leaving `/audit` without an `access_control` rule: per-entity roles only apply to entities that declare them.
 - Expecting the viewer without `viewer: true`, without the `type: auditor` route import, or without
