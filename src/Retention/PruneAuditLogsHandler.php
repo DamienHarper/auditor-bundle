@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorBundle\Retention;
 
+use DH\Auditor\Exception\CheckpointDispatchException;
 use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Model\RetentionPolicy;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
@@ -96,6 +97,12 @@ final readonly class PruneAuditLogsHandler
 
             try {
                 $statements = $pruner->pruneEntity($entity, $policy, $defaultCutoff);
+            } catch (CheckpointDispatchException $checkpointDispatchException) {
+                // deleted all the same: only the publication of the prune checkpoint failed
+                $this->logger->error('Audit logs of "{entity}" were pruned, but their prune checkpoint could not be published: {error}', ['entity' => $entity, 'error' => $checkpointDispatchException->getMessage(), 'statements' => $checkpointDispatchException->statements, 'exception' => $checkpointDispatchException]);
+                $failure ??= $checkpointDispatchException;
+
+                continue;
             } catch (\Throwable $throwable) {
                 $this->logger->error('Audit logs of "{entity}" could not be pruned: {error}', ['entity' => $entity, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;

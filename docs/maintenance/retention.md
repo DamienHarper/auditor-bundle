@@ -76,7 +76,9 @@ A scheduled run only applies **explicit** policies: an entity without a policy i
 `default_max_age` is set. Every policy is checked before anything is deleted, and a run is skipped while
 `audit:clean` runs on the same host. Each pruned entity is logged on the `auditor` channel; an entity that cannot be
 pruned (a chained table being adopted, an unreachable database) is logged as an error and does not stop the others,
-and the run then fails with its error, so that Messenger reports it.
+and the run then fails with its error, so that Messenger reports it. A chained table whose `prune` checkpoint is
+stored but cannot be published (the anchored copy, or a listener of `CheckpointCreatedEvent`, fails) is pruned all the
+same: it is logged as an error with its statements, and the run fails too.
 
 > [!WARNING]
 > Deleted entries are gone: the history of the objects starts after them. To keep a starting point, see
