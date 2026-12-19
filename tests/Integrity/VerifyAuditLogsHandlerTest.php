@@ -150,10 +150,15 @@ final class VerifyAuditLogsHandlerTest extends TestCase
         $connection->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
         $logger = new MemoryLogger();
 
+        $dispatcher = new EventDispatcher();
+        $reports = [];
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$reports): void {
+            $reports[] = $event->report;
+        });
         $thrown = null;
 
         try {
-            new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), logger: $logger)(new VerifyAuditLogsMessage());
+            new VerifyAuditLogsHandler($this->provider, $dispatcher, logger: $logger)(new VerifyAuditLogsMessage());
         } catch (\Throwable $throwable) {
             $thrown = $throwable;
         }
@@ -161,6 +166,12 @@ final class VerifyAuditLogsHandlerTest extends TestCase
         $this->assertInstanceOf(DBALException::class, $thrown, 'The failure of a table is thrown.');
         $this->assertCount(1, $logger->records('Audit table "{table}" could not be verified: {error}'));
         $this->assertCount(1, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'), 'The other tables are verified.');
+        // reported as unverifiable in the event, so that the listeners that alert on a violation alert on it
+        $this->assertSame([$this->auditTable(Author::class), $this->auditTable(Post::class)], array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports));
+        $this->assertFalse($reports[0]->isValid());
+        $this->assertSame(ViolationKind::Unverifiable, $reports[0]->getViolations()[0]->kind);
+        $this->assertSame('The table could not be verified: '.$thrown->getMessage(), $reports[0]->getViolations()[0]->message);
+        $this->assertTrue($reports[1]->isValid());
     }
 
     public function testAListenerThatFailsDoesNotStopTheVerificationOfTheOthers(): void

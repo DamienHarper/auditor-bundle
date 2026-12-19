@@ -6,6 +6,7 @@ namespace DH\AuditorBundle\Integrity;
 
 use DH\Auditor\Event\ChainVerifiedEvent;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
+use DH\Auditor\Integrity\IntegrityReport;
 use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
@@ -82,8 +83,12 @@ final readonly class VerifyAuditLogsHandler
                     $report->add(new Violation(ViolationKind::AnchorUnavailable, 'The anchored copy of the checkpoints does not exist, although the table has checkpoints: they were never published, or the copy was deleted.'));
                 }
             } catch (\Throwable $throwable) {
+                // reported as unverifiable, in the event too, so that the listeners that alert on a violation alert on it
                 $this->logger->error('Audit table "{table}" could not be verified: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;
+                $report = new IntegrityReport($auditTable);
+                $report->add(new Violation(ViolationKind::Unverifiable, \sprintf('The table could not be verified: %s', $throwable->getMessage())));
+                $this->dispatch($report, $failure);
 
                 continue;
             }
@@ -97,17 +102,25 @@ final readonly class VerifyAuditLogsHandler
                 $this->logger->error('Audit table "{table}" failed its verification: {violation_count} violation(s).', $context);
             }
 
-            // a listener that fails (an alert that cannot be sent) does not stop the verification of the other tables
-            try {
-                $this->dispatcher->dispatch(new ChainVerifiedEvent($report));
-            } catch (\Throwable $throwable) {
-                $this->logger->error('A listener of ChainVerifiedEvent failed for audit table "{table}": {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
-                $failure ??= $throwable;
-            }
+            $this->dispatch($report, $failure);
         }
 
         if ($failure instanceof \Throwable) {
             throw $failure;
+        }
+    }
+
+    /**
+     * Dispatches ChainVerifiedEvent: a listener that fails (an alert that cannot be sent) is logged, kept in $failure
+     * when it is the first error, and does not stop the verification of the other tables.
+     */
+    private function dispatch(IntegrityReport $report, ?\Throwable &$failure): void
+    {
+        try {
+            $this->dispatcher->dispatch(new ChainVerifiedEvent($report));
+        } catch (\Throwable $throwable) {
+            $this->logger->error('A listener of ChainVerifiedEvent failed for audit table "{table}": {error}', ['table' => $report->auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
+            $failure ??= $throwable;
         }
     }
 }

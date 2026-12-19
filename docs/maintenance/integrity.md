@@ -213,7 +213,8 @@ writes.
 The bundle can verify the chains on a schedule too, on the same schedule as the seals (`verify.schedule`; with
 `anchor.path`, against the anchored copy). Each table is logged on the `auditor` channel, as an `error` with its
 first violations when something was found, and a `DH\Auditor\Event\ChainVerifiedEvent` is dispatched with its
-report, to alert (a listener that fails is logged and fails the run, once every table is verified). An anchored copy that cannot be read, or that does not exist although a table has checkpoints, is
+report, to alert (a listener that fails is logged and fails the run, once every table is verified). A table that
+cannot be verified (a read failed) is logged, gets a report holding an `unverifiable` violation, and fails the run. An anchored copy that cannot be read, or that does not exist although a table has checkpoints, is
 an `anchor_unavailable` violation of each table verified without it (in the report of the event, and in the log):
 
 ```yaml
