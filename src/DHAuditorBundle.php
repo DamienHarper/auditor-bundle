@@ -64,6 +64,7 @@ use DH\AuditorBundle\History\ViewerObjectUrlResolver;
 use DH\AuditorBundle\Integrity\CheckpointAnchorListener;
 use DH\AuditorBundle\Integrity\IntegritySchedule;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
+use DH\AuditorBundle\Integrity\TimestampHttpClient;
 use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
 use DH\AuditorBundle\Mcp\PhraserHistoryDescriber;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
@@ -994,8 +995,9 @@ class DHAuditorBundle extends AbstractBundle
             }
 
             if (!$builder->hasDefinition('dh_auditor.integrity.timestamp_client')) {
-                // a PSR-18 client on the HTTP client of the application, when there is one
+                // a PSR-18 client on the HTTP client of the application, when there is one, with timeouts
                 $services->set('dh_auditor.integrity.timestamp_client', Psr18Client::class)
+                    ->factory([TimestampHttpClient::class, 'create'])
                     ->args([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE)])
                 ;
             }

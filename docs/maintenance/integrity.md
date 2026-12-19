@@ -126,7 +126,8 @@ dh_auditor:
 Each seal (scheduled, or `audit:checkpoint`) is then timestamped by each authority, the earlier checkpoints that one of
 them missed included: an authority that is down is logged as an error and fails the run, the seal stays, the next run
 tries again. The authorities given by URL are called through the `http_client` service of the application when there
-is one. `audit:verify` checks every token (signature, certificate chain, message imprint) and prints the date of the
+is one, with a timeout of 10 seconds without data and 30 seconds per request (`TimestampHttpClient`): an authority that
+never answers fails the run instead of holding it. `audit:verify` checks every token (signature, certificate chain, message imprint) and prints the date of the
 latest. See [Timestamps](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/integrity#-timestamps).
 
 ## 📌 Keeping the checkpoints elsewhere

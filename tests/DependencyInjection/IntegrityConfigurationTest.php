@@ -26,6 +26,7 @@ use DH\AuditorBundle\DHAuditorBundle;
 use DH\AuditorBundle\Integrity\CheckpointAnchorListener;
 use DH\AuditorBundle\Integrity\IntegritySchedule;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
+use DH\AuditorBundle\Integrity\TimestampHttpClient;
 use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
 use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
 use DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
@@ -53,7 +54,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
     /**
      * Definitions captured before private services are removed.
      *
-     * @var array<string, array{class: ?string, arguments: array<int|string, mixed>, tags: array<string, mixed>}>
+     * @var array<string, array{class: ?string, arguments: array<int|string, mixed>, tags: array<string, mixed>, factory: mixed}>
      */
     private static array $definitions = [];
 
@@ -125,6 +126,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertSame('dh_auditor.integrity.timestamp_client', (string) self::$definitions['dh_auditor.integrity.timestamp_authority.0']['arguments'][1]);
         // the HTTP client of the application, decorated
         $this->assertStringStartsWith('http_client', (string) self::$definitions['dh_auditor.integrity.timestamp_client']['arguments'][0], 'The authorities use the HTTP client of the application.');
+        $this->assertSame([TimestampHttpClient::class, 'create'], self::$definitions['dh_auditor.integrity.timestamp_client']['factory'], 'With timeouts.');
         $verifier = $configuration->getTimestampVerifier();
         $this->assertInstanceOf(TimestampVerifier::class, $verifier);
         $this->assertTrue($verifier->canVerifyAuthorities(), 'The trusted certificates are passed to the provider.');
@@ -351,9 +353,9 @@ final class IntegrityConfigurationTest extends KernelTestCase
      * @param array<int|string, mixed> $arguments
      * @param array<string, mixed>     $tags
      */
-    public static function capture(string $id, ?string $class, array $arguments, array $tags): void
+    public static function capture(string $id, ?string $class, array $arguments, array $tags, mixed $factory = null): void
     {
-        self::$definitions[$id] = ['class' => $class, 'arguments' => $arguments, 'tags' => $tags];
+        self::$definitions[$id] = ['class' => $class, 'arguments' => $arguments, 'tags' => $tags, 'factory' => $factory];
     }
 
     #[\Override]
@@ -397,7 +399,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
                     foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, CheckpointAnchorListener::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME, 'dh_auditor.integrity.timestamp_client', 'dh_auditor.integrity.timestamp_authority.0'] as $id) {
                         if ($container->hasDefinition($id)) {
                             $definition = $container->getDefinition($id);
-                            IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags());
+                            IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags(), $definition->getFactory());
                         }
                     }
                 }
