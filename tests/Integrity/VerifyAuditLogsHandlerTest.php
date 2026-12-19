@@ -71,6 +71,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
     public function testTheCheckpointsAreComparedWithTheAnchoredCopy(): void
     {
         $path = sys_get_temp_dir().'/dh_auditor_bundle_anchor_'.bin2hex(random_bytes(4)).'.ndjson';
+        touch($path);
         $log = new NdjsonCheckpointLog($path);
         $this->provider->getAuditor()->getEventDispatcher()->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event) use ($log): void {
             $log->publish($event->checkpoint);
@@ -104,6 +105,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             $this->assertTrue(array_all($reports, static fn (IntegrityReport $report): bool => $report->isValid()));
 
             // and fails for a table that has some, which is still verified
+            touch($path);
             $manager->seal($this->auditTable(Post::class));
             unlink($path);
             new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
@@ -129,7 +131,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             $this->assertStringContainsString('is not JSON', $unreadable[0]['context']['error']);
 
             // a copy that holds the checkpoints
-            unlink($path);
+            file_put_contents($path, '');
             foreach ($manager->getCheckpoints($this->auditTable(Post::class)) as $published) {
                 $log->publish($published);
             }

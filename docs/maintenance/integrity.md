@@ -144,7 +144,11 @@ commit it to a Git repository. `anchor.publishers` lists other services implemen
                     publishers: ['App\Integrity\S3CheckpointPublisher']
 ```
 
+Create the file once, empty, when you set the copy up: a checkpoint is never appended to a file that does not exist,
+so that a copy that was deleted fails the next seal instead of being started again:
+
 ```bash
+touch /mnt/worm/audit-checkpoints.ndjson
 php bin/console audit:verify --anchor=/mnt/worm/audit-checkpoints.ndjson
 ```
 
@@ -153,9 +157,8 @@ project directory, so that the web requests, the workers and the commands write 
 before the listeners of the application (priority 1024), so that one of them that fails or stops the propagation does
 not skip it; its failure is thrown after them (a publisher that cannot be built only fails itself), so that it does not
 skip them either. A publication that fails is logged and fails the seal; the next scheduled seal appends the
-checkpoints missing from the file to it. It never creates the file: a copy that was deleted is not written again from
-the database (a warning is logged). To anchor the checkpoints of tables sealed before `anchor.path` was set, create
-the file empty: the next scheduled seal appends them. The other publishers get each checkpoint once: republish one
+checkpoints missing from the file to it, those of the tables sealed before `anchor.path` was set included. A file
+that does not exist is not written again from the database (a warning is logged). The other publishers get each checkpoint once: republish one
 they missed yourself (`$publisher->publish($checkpoint)`, from `IntegrityManager::getCheckpoints()`).
 
 A `CheckpointCreatedEvent` is dispatched on the event dispatcher of the application after each checkpoint is

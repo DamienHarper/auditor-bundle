@@ -63,7 +63,7 @@ final readonly class VerifyAuditLogsHandler
         $unreadable = false;
         if ($this->anchor instanceof NdjsonCheckpointLog) {
             try {
-                // created by the first checkpoint published: a table without checkpoint has nothing to compare
+                // created empty when the copy is set up: until then, a table without checkpoint has nothing to compare
                 $anchored = $this->anchor->exists() ? $this->anchor->read() : null;
             } catch (\Throwable $throwable) {
                 $this->logger->error('The anchored copy of the checkpoints could not be read, the tables are verified without it: {error}', ['error' => $throwable->getMessage(), 'exception' => $throwable]);

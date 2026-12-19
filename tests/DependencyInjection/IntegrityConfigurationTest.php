@@ -139,6 +139,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
         // a relative path, resolved against the project directory
         $path = $container->getParameter('kernel.project_dir').'/var/checkpoints.ndjson';
         @unlink($path);
+        touch($path);
 
         try {
             $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'), id: 7);
