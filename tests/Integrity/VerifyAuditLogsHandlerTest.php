@@ -128,7 +128,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             $this->assertSame(array_fill(0, $tables, ['anchor_unavailable: The anchored copy of the checkpoints cannot be read: the table was verified without it.']), array_values($violations(\array_slice($reports, 2 * $tables))));
             $unreadable = $logger->records('The anchored copy of the checkpoints could not be read, the tables are verified without it: {error}');
             $this->assertCount(1, $unreadable);
-            $this->assertStringContainsString('is not JSON', $unreadable[0]['context']['error']);
+            $this->assertStringContainsString('is not JSON', (string) $unreadable[0]['context']['error']);
 
             // a copy that holds the checkpoints
             file_put_contents($path, '');
@@ -185,7 +185,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             $reports[] = $event->report->auditTable;
         });
         // an alert that cannot be sent, for each table
-        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$alerts): void {
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$alerts): never {
             $alerts[] = $alert = new \RuntimeException('Unreachable alerting for '.$event->report->auditTable.'.');
 
             throw $alert;

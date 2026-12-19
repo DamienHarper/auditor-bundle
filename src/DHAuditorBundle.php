@@ -997,7 +997,7 @@ class DHAuditorBundle extends AbstractBundle
             if (!$builder->hasDefinition('dh_auditor.integrity.timestamp_client')) {
                 // a PSR-18 client on the HTTP client of the application, when there is one, with timeouts
                 $services->set('dh_auditor.integrity.timestamp_client', Psr18Client::class)
-                    ->factory([TimestampHttpClient::class, 'create'])
+                    ->factory(TimestampHttpClient::create(...))
                     ->args([new Reference('http_client', ContainerInterface::NULL_ON_INVALID_REFERENCE)])
                 ;
             }
