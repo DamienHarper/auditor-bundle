@@ -364,6 +364,26 @@ class DHAuditorBundle extends AbstractBundle
     }
 
     /**
+     * The configuration of the Doctrine provider, its relative certificate paths (integrity.timestamp) resolved against
+     * the project directory once the environment variables are known, as "anchor.path" is: never against the working
+     * directory of the process.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @internal factory of the service
+     */
+    public static function createDoctrineProviderConfiguration(array $options, string $projectDir): DoctrineProviderConfiguration
+    {
+        foreach (['integrity_timestamp_trusted_certificates', 'integrity_timestamp_untrusted_certificates'] as $option) {
+            if (\is_array($options[$option] ?? null)) {
+                $options[$option] = array_map(static fn (mixed $path): mixed => \is_string($path) && !CheckpointAnchorListener::isAbsolutePath($path) ? mb_rtrim($projectDir, '/\\').'/'.$path : $path, $options[$option]);
+            }
+        }
+
+        return new DoctrineProviderConfiguration($options);
+    }
+
+    /**
      * Read-only MCP server: the tools on the Doctrine reader, the audit:mcp command and, when enabled, the HTTP endpoint.
      *
      * @param array<string, mixed>&array{enabled: bool, http: array{enabled: bool, required_role: string}} $config
@@ -434,7 +454,8 @@ class DHAuditorBundle extends AbstractBundle
     {
         // DoctrineProvider Configuration
         $configurationDefinition = $services->set(DoctrineProviderConfiguration::class)
-            ->args(['%dh_auditor.provider.doctrine.configuration%'])
+            ->factory(self::createDoctrineProviderConfiguration(...))
+            ->args(['%dh_auditor.provider.doctrine.configuration%', '%kernel.project_dir%'])
         ;
 
         foreach ($callableServices as $option => $serviceId) {
@@ -542,7 +563,8 @@ class DHAuditorBundle extends AbstractBundle
         $services->set(RoutingLoader::class)
             ->args([
                 new Reference('routing.loader.attribute'),
-                '%dh_auditor.provider.doctrine.configuration%',
+                // the viewer options only, not the other options of the provider (its integrity keys among them)
+                ['viewer' => $config['viewer']],
                 '%dh_auditor.mcp.http_enabled%',
             ])
             ->autoconfigure()

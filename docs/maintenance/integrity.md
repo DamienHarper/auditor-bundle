@@ -123,9 +123,13 @@ dh_auditor:
                     trusted_certificates: ['%kernel.project_dir%/config/tsa/freetsa-cacert.pem']
 ```
 
+A relative certificate path (`config/tsa/freetsa-cacert.pem`, also from an environment variable) is resolved against
+the project directory, as `anchor.path` is, never against the working directory of the process.
+
 Each seal (scheduled, or `audit:checkpoint`) is then timestamped by each authority, the earlier checkpoints that one of
 them missed included: an authority that is down is logged as an error and fails the run, the seal stays, the next run
-tries again. The authorities given by URL are called through the `http_client` service of the application when there
+tries again. A table that cannot be sealed (an adoption in progress) is logged as an error too, and its earlier
+checkpoints are still timestamped and copied to `anchor.path`. The authorities given by URL are called through the `http_client` service of the application when there
 is one, with a timeout of 10 seconds without data and 30 seconds per request (`TimestampHttpClient`): an authority that
 never answers fails the run instead of holding it. `audit:verify` checks every token (signature, certificate chain, message imprint) and prints the date of the
 latest. See [Timestamps](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/integrity#-timestamps).

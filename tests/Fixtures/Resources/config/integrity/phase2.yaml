@@ -18,14 +18,18 @@ dh_auditor:
                         - 'https://tsa.example.com/tsr'
                         - { url: 'https://other.example.com/tsr', policy: '1.2.3.4', name: other }
                         - { service: '@app.fake_tsa' }
-                    trusted_certificates: '/etc/tsa/root.pem'
-                    untrusted_certificates: ['/etc/tsa/intermediate.pem']
+                    # absolute, from a parameter, relative from an environment variable; relative to the project directory
+                    trusted_certificates: ['/etc/tsa/root.pem', '%kernel.project_dir%/config/tsa/root.pem', '%env(DH_AUDITOR_TSA_CERTIFICATE)%']
+                    untrusted_certificates: 'config/tsa/intermediate.pem'
                 anchor:
                     path: 'var/checkpoints.ndjson'
                     publishers: ['@app.memory_publisher', 'app.broken_publisher', 'app.memory_publisher']
                 verify:
                     schedule: '0 3 * * *'
                     from_last_seal: true
+
+parameters:
+    env(DH_AUDITOR_TSA_CERTIFICATE): 'config/tsa/env.pem'
 
 services:
     app.fake_tsa:

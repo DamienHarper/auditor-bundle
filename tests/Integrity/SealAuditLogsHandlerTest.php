@@ -15,6 +15,7 @@ use DH\Auditor\Integrity\KeyPair;
 use DH\Auditor\Integrity\SignatureStatus;
 use DH\Auditor\Integrity\Timestamp\Timestamp;
 use DH\Auditor\Integrity\Timestamp\TimestampAuthorityInterface;
+use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
 use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
@@ -101,6 +102,43 @@ final class SealAuditLogsHandlerTest extends TestCase
         $this->assertCount(1, $errors);
         $this->assertSame($this->auditTable(Author::class), $errors[0]['context']['table']);
         $this->assertCount(1, new IntegrityManager($this->provider)->getCheckpoints($this->auditTable(Post::class)), 'The other tables are sealed.');
+    }
+
+    public function testTheCheckpointsOfATableThatCannotBeSealedAreStillTimestampedAndAnchored(): void
+    {
+        $this->authorities = [new FakeTimestampAuthority('up')];
+        $this->rebuildProvider();
+        $this->writeAuthorAndPost();
+        $path = sys_get_temp_dir().'/dh_auditor_bundle_anchor_'.bin2hex(random_bytes(4)).'.ndjson';
+        touch($path);
+        $log = new NdjsonCheckpointLog($path);
+        $manager = new IntegrityManager($this->provider);
+        $auditTable = $this->auditTable(Post::class);
+        $logger = new MemoryLogger();
+
+        try {
+            // sealed earlier, then refused (an adoption in progress) once new entries are written
+            $manager->seal($auditTable);
+            $this->writeAuthorAndPost();
+            $configuration = $this->provider->getConfiguration();
+            $this->assertInstanceOf(Configuration::class, $configuration);
+            $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection()->executeStatement(\sprintf('UPDATE %s SET adoption = 1 WHERE audit_table = ?', $configuration->getChainTableName()), [$auditTable]);
+
+            try {
+                new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
+                $this->fail('The refused seal should fail the run.');
+            } catch (\LogicException $logicException) {
+                $this->assertStringContainsString('adoption', $logicException->getMessage());
+            }
+
+            $this->assertCount(1, $logger->records('Audit table "{table}" could not be sealed: {error}'));
+            $checkpoints = $manager->getCheckpoints($auditTable);
+            $this->assertCount(1, $checkpoints);
+            $this->assertTrue($checkpoints[0]->isTimestampedBy('up'), 'The earlier checkpoints are timestamped.');
+            $this->assertSame([$checkpoints[0]->id], array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $log->read()), 'The earlier checkpoints are anchored.');
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function testAListenerThatFailsDoesNotStopTheOtherTables(): void

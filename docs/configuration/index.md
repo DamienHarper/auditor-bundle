@@ -645,8 +645,8 @@ database requirements and what each check detects are described in
 | `verify_keys`         | `array`   | `[]`    | Base64 Ed25519 public keys of former signing keys, still accepted by `audit:verify` |
 | `checkpoint.schedule` | `?string` | `~`     | Cron expression (e.g. `'0 * * * *'`) sealing every chained table on a schedule; needs `signing_key` |
 | `timestamp.authorities` | `array` | `[]`    | RFC 3161 authorities timestamping each checkpoint: a URL, `{url, policy, name}`, or `{service}` (a `TimestampAuthorityInterface` service) |
-| `timestamp.trusted_certificates` | `array` | `[]` | PEM files of the root certificates of the authorities, to verify the timestamps |
-| `timestamp.untrusted_certificates` | `array` | `[]` | PEM files of intermediate certificates the timestamps do not include |
+| `timestamp.trusted_certificates` | `array` | `[]` | PEM files of the root certificates of the authorities, to verify the timestamps (relative to the project directory) |
+| `timestamp.untrusted_certificates` | `array` | `[]` | PEM files of intermediate certificates the timestamps do not include (relative to the project directory) |
 | `anchor.path`         | `?string` | `~`     | File each checkpoint is appended to once committed (`NdjsonCheckpointLog`; relative to the project directory; create it empty once), compared by the scheduled verifications, completed by the scheduled seals |
 | `anchor.publishers`   | `array`   | `[]`    | IDs of other `CheckpointPublisherInterface` services each checkpoint is published to |
 | `verify.schedule`     | `?string` | `~`     | Cron expression verifying every chained table on a schedule (`ChainVerifiedEvent` per table) |
@@ -697,8 +697,9 @@ php bin/console messenger:consume scheduler_dh_auditor_integrity
 Notes:
 
 - A run seals every chained table whose last entry is not sealed yet, and logs one `info` message per table on the
-  `auditor` channel. A table that cannot be sealed is logged as an `error` and the others are still sealed (so is a
-  table whose checkpoint is stored but whose `CheckpointCreatedEvent` listener failed); the run then fails, so that
+  `auditor` channel. A table that cannot be sealed is logged as an `error`, its earlier checkpoints are still
+  timestamped and anchored, and the others are still sealed (so is a table whose checkpoint is stored but whose
+  `CheckpointCreatedEvent` listener failed); the run then fails, so that
   Messenger reports it. Two runs never conflict: a checkpoint is written under the lock of its
   chain head.
 - Give `signing_key` through an environment variable or a Symfony secret: a literal value is written in the compiled
