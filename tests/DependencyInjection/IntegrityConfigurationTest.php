@@ -142,6 +142,10 @@ final class IntegrityConfigurationTest extends KernelTestCase
         // a relative path, resolved against the project directory
         $path = $container->getParameter('kernel.project_dir').'/var/checkpoints.ndjson';
         @unlink($path);
+        // var/ is not part of a fresh checkout
+        if (!is_dir(\dirname($path))) {
+            mkdir(\dirname($path), 0o777, true);
+        }
         touch($path);
 
         try {

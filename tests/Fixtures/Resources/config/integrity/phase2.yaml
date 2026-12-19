@@ -1,3 +1,8 @@
+# the HTTP client of the application, which the framework leaves off while symfony/http-client is a dev dependency only
+framework:
+    http_client:
+        enabled: true
+
 dh_auditor:
     providers:
         doctrine:
