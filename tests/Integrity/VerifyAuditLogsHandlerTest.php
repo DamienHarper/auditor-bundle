@@ -6,11 +6,11 @@ namespace DH\AuditorBundle\Tests\Integrity;
 
 use DH\Auditor\Event\ChainVerifiedEvent;
 use DH\Auditor\Event\CheckpointCreatedEvent;
-use DH\Auditor\Exception\InvalidArgumentException;
 use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\IntegrityReport;
 use DH\Auditor\Integrity\KeyPair;
+use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
 use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
@@ -106,31 +106,36 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             // and fails for a table that has some, which is still verified
             $manager->seal($this->auditTable(Post::class));
             unlink($path);
-
-            try {
-                new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
-                $this->fail('A copy missing must fail the run.');
-            } catch (\RuntimeException $runtimeException) {
-                $this->assertStringContainsString(\sprintf('The anchored copy of the checkpoints does not exist, although audit table "%s" has checkpoints', $this->auditTable(Post::class)), $runtimeException->getMessage());
-            }
-
+            new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
             $this->assertCount(2 * $tables, $reports, 'The tables are verified.');
-            $this->assertCount(1, $logger->records(\sprintf('The anchored copy of the checkpoints does not exist, although audit table "%s" has checkpoints: they were never published, or the copy was deleted.', $this->auditTable(Post::class))));
+            $violations = static fn (array $reports): array => array_combine(
+                array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports),
+                array_map(static fn (IntegrityReport $report): array => array_map(static fn (Violation $violation): string => $violation->kind->value.': '.$violation->message, $report->getViolations()), $reports),
+            );
+            $missing = $violations(\array_slice($reports, $tables, $tables));
+            $this->assertSame(['anchor_unavailable: The anchored copy of the checkpoints does not exist, although the table has checkpoints: they were never published, or the copy was deleted.'], $missing[$this->auditTable(Post::class)]);
+            unset($missing[$this->auditTable(Post::class)]);
+            $this->assertSame([], array_merge(...array_values($missing)), 'A table without checkpoint has nothing to compare.');
+            $errors = $logger->records('Audit table "{table}" failed its verification: {violation_count} violation(s).');
+            $this->assertSame('anchor_unavailable', end($errors)['context']['violations'][0]['kind'] ?? null);
 
             // a copy that cannot be read: the tables are verified without it
             file_put_contents($path, "not json\n");
+            new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
+            $this->assertCount(3 * $tables, $reports, 'The tables are verified.');
+            $this->assertSame(array_fill(0, $tables, ['anchor_unavailable: The anchored copy of the checkpoints cannot be read: the table was verified without it.']), array_values($violations(\array_slice($reports, 2 * $tables))));
+            $unreadable = $logger->records('The anchored copy of the checkpoints could not be read, the tables are verified without it: {error}');
+            $this->assertCount(1, $unreadable);
+            $this->assertStringContainsString('is not JSON', $unreadable[0]['context']['error']);
 
-            try {
-                new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
-                $this->fail('A copy that cannot be read must fail the run.');
-            } catch (InvalidArgumentException $invalidArgumentException) {
-                $this->assertStringContainsString('is not JSON', $invalidArgumentException->getMessage());
+            // a copy that holds the checkpoints
+            unlink($path);
+            foreach ($manager->getCheckpoints($this->auditTable(Post::class)) as $published) {
+                $log->publish($published);
             }
 
-            $this->assertCount(3 * $tables, $reports, 'The tables are verified.');
-            $this->assertTrue(array_all(\array_slice($reports, 2 * $tables), static fn (IntegrityReport $report): bool => $report->isValid()));
-            $this->assertCount(1, $logger->records('The anchored copy of the checkpoints could not be read, the tables are verified without it: {error}'));
-            $this->assertCount(1, $logger->records(\sprintf('The anchored copy of the checkpoints does not exist, although audit table "%s" has checkpoints: they were never published, or the copy was deleted.', $this->auditTable(Post::class))), 'A copy that cannot be read is not reported as missing.');
+            new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
+            $this->assertSame(array_fill(0, $tables, []), array_values($violations(\array_slice($reports, 3 * $tables))));
         } finally {
             @unlink($path);
         }

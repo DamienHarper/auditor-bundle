@@ -17,7 +17,7 @@ dh_auditor:
                     untrusted_certificates: ['/etc/tsa/intermediate.pem']
                 anchor:
                     path: 'var/checkpoints.ndjson'
-                    publishers: ['@app.memory_publisher', 'app.memory_publisher']
+                    publishers: ['@app.memory_publisher', 'app.broken_publisher', 'app.memory_publisher']
                 verify:
                     schedule: '0 3 * * *'
                     from_last_seal: true
@@ -29,3 +29,6 @@ services:
     app.memory_publisher:
         class: DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher
         public: true
+    app.broken_publisher:
+        class: DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher
+        factory: ['DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher', 'broken']

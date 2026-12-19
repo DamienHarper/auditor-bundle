@@ -92,9 +92,10 @@ final class SealAuditLogsHandlerTest extends TestCase
         }
 
         $this->assertInstanceOf(DBALException::class, $thrown, 'The failure of a table is thrown.');
-        $anchorErrors = $logger->records('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}');
-        $this->assertCount(1, $anchorErrors);
-        $this->assertSame($this->auditTable(Post::class), $anchorErrors[0]['context']['table']);
+        $this->assertSame([], $logger->records('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}'));
+        $missing = $logger->records('The anchored copy of the checkpoints does not exist, although audit table "{table}" has checkpoints: create it empty to append them, unless it was deleted.');
+        $this->assertCount(1, $missing);
+        $this->assertSame($this->auditTable(Post::class), $missing[0]['context']['table']);
 
         $errors = $logger->records('Audit table "{table}" could not be sealed: {error}');
         $this->assertCount(1, $errors);
@@ -142,18 +143,26 @@ final class SealAuditLogsHandlerTest extends TestCase
         $logger = new MemoryLogger();
 
         try {
-            // a copy that does not exist is not written again from the database
+            // a copy that does not exist is not written again from the database, nor does it fail the run (a table
+            // sealed before the copy was configured)
             $manager->seal($this->auditTable(Post::class));
+            new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
+            $this->assertCount(1, $logger->records('The anchored copy of the checkpoints does not exist, although audit table "{table}" has checkpoints: create it empty to append them, unless it was deleted.'));
+            $this->assertSame([], $logger->records('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}'));
+            $this->assertFalse($log->exists());
+
+            // a copy that cannot be read fails the run
+            file_put_contents($path, "not json\n");
 
             try {
                 new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
-                $this->fail('A copy that does not exist must fail the run.');
+                $this->fail('A copy that cannot be read must fail the run.');
             } catch (InvalidArgumentException $invalidArgumentException) {
-                $this->assertStringContainsString('cannot be read', $invalidArgumentException->getMessage());
+                $this->assertStringContainsString('is not JSON', $invalidArgumentException->getMessage());
             }
 
             $this->assertCount(1, $logger->records('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}'));
-            $this->assertFalse($log->exists());
+            unlink($path);
 
             // the publication of the first checkpoint failed: the next run appends it, with its own
             touch($path);

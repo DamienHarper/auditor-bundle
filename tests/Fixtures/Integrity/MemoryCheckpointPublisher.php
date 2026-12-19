@@ -19,6 +19,14 @@ final class MemoryCheckpointPublisher implements CheckpointPublisherInterface
 
     public function __construct(public bool $fails = false) {}
 
+    /**
+     * A publisher that cannot be built.
+     */
+    public static function broken(): never
+    {
+        throw new \LogicException('The publisher cannot be built.');
+    }
+
     public function publish(Checkpoint $checkpoint): void
     {
         if ($this->fails) {

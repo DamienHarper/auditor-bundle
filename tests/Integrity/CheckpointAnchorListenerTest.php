@@ -20,22 +20,29 @@ use PHPUnit\Framework\TestCase;
 #[Small]
 final class CheckpointAnchorListenerTest extends TestCase
 {
-    public function testEveryPublisherIsTriedThenTheFirstFailureIsThrown(): void
+    public function testEveryPublisherIsTriedThenTheFirstFailureIsThrownAfterTheOtherListeners(): void
     {
         $down = new MemoryCheckpointPublisher(fails: true);
         $up = new MemoryCheckpointPublisher();
         $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'), id: 1);
+        $listener = new CheckpointAnchorListener([$down, static fn (): never => throw new \LogicException('Not buildable.'), static fn (): MemoryCheckpointPublisher => $up]);
+        $event = new CheckpointCreatedEvent($checkpoint);
+
+        $listener($event);
+        $this->assertSame([$checkpoint], $up->published, 'Every publisher is tried, a publisher that cannot be built included.');
+
+        $other = new CheckpointCreatedEvent($checkpoint);
+        $listener->throwFailure($other);
 
         try {
-            new CheckpointAnchorListener([$down, $up])(new CheckpointCreatedEvent($checkpoint));
+            $listener->throwFailure($event);
             $this->fail('The failure of a publisher should be thrown.');
         } catch (\RuntimeException $runtimeException) {
-            $this->assertSame('The publisher is down.', $runtimeException->getMessage());
+            $this->assertSame('The publisher is down.', $runtimeException->getMessage(), 'The first failure is thrown.');
         }
 
-        $this->assertSame([$checkpoint], $up->published);
-
-        new CheckpointAnchorListener([$up])(new CheckpointCreatedEvent($checkpoint));
+        $listener->throwFailure($event);
+        new CheckpointAnchorListener([$up])($event);
         $this->assertCount(2, $up->published);
     }
 

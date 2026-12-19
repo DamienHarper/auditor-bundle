@@ -92,8 +92,8 @@ final readonly class SealAuditLogsHandler
 
     /**
      * Appends the checkpoints of the table missing from the anchored copy (a publication that failed, in this run or an
-     * earlier one); returns the failure. A copy that does not exist is not written again from the database: its
-     * checkpoints may have been deleted too.
+     * earlier one); returns the failure. A copy that does not exist is not written again from the database, whose
+     * checkpoints may have been deleted too: a warning is logged.
      */
     private function anchor(IntegrityManager $manager, string $auditTable): ?\Throwable
     {
@@ -103,6 +103,12 @@ final readonly class SealAuditLogsHandler
 
         try {
             // sealed: the table has a checkpoint
+            if (!$this->anchor->exists()) {
+                $this->logger->warning('The anchored copy of the checkpoints does not exist, although audit table "{table}" has checkpoints: create it empty to append them, unless it was deleted.', ['table' => $auditTable]);
+
+                return null;
+            }
+
             $published = $this->anchor->publishMissing($manager->getCheckpoints($auditTable));
         } catch (\Throwable $throwable) {
             $this->logger->error('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);

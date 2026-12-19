@@ -132,17 +132,32 @@ final class IntegrityConfigurationTest extends KernelTestCase
 
         $listener = $container->get(CheckpointAnchorListener::class);
         $this->assertInstanceOf(CheckpointAnchorListener::class, $listener);
-        $this->assertSame([['event' => CheckpointCreatedEvent::class, 'method' => '__invoke', 'priority' => CheckpointAnchorListener::PRIORITY]], self::$definitions[CheckpointAnchorListener::class]['tags']['kernel.event_listener'], 'The copy is made before the listeners of the application.');
+        $this->assertSame([
+            ['event' => CheckpointCreatedEvent::class, 'method' => '__invoke', 'priority' => CheckpointAnchorListener::PRIORITY],
+            ['event' => CheckpointCreatedEvent::class, 'method' => 'throwFailure', 'priority' => CheckpointAnchorListener::FAILURE_PRIORITY],
+        ], self::$definitions[CheckpointAnchorListener::class]['tags']['kernel.event_listener'], 'The copy is made before the listeners of the application, its failure thrown after them.');
         // a relative path, resolved against the project directory
         $path = $container->getParameter('kernel.project_dir').'/var/checkpoints.ndjson';
         @unlink($path);
 
         try {
             $checkpoint = new Checkpoint('post_audit', CheckpointKind::Seal, 1, str_repeat('a', 64), null, createdAt: new \DateTimeImmutable('2026-12-17 12:00:00'), id: 7);
-            $container->get('event_dispatcher')->dispatch(new CheckpointCreatedEvent($checkpoint));
+            $heard = [];
+            $container->get('event_dispatcher')->addListener(CheckpointCreatedEvent::class, static function (CheckpointCreatedEvent $event) use (&$heard): void {
+                $heard[] = $event->checkpoint->id;
+            });
+
+            try {
+                $container->get('event_dispatcher')->dispatch(new CheckpointCreatedEvent($checkpoint));
+                $this->fail('The failure of the publisher that cannot be built should be thrown.');
+            } catch (\LogicException $logicException) {
+                $this->assertSame('The publisher cannot be built.', $logicException->getMessage());
+            }
+
+            $this->assertSame([7], $heard, 'A copy that fails does not skip the listeners of the application.');
             $publisher = $container->get('app.memory_publisher');
             $this->assertInstanceOf(MemoryCheckpointPublisher::class, $publisher);
-            $this->assertSame([$checkpoint], $publisher->published, 'A publisher listed twice publishes once.');
+            $this->assertSame([$checkpoint], $publisher->published, 'A publisher listed twice publishes once; one that cannot be built fails alone.');
             $this->assertSame([7], array_map(static fn (Checkpoint $copy): ?int => $copy->id, new NdjsonCheckpointLog($path)->read()), 'The checkpoint is appended to the file of "anchor.path".');
         } finally {
             @unlink($path);

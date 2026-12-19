@@ -13,38 +13,69 @@ use DH\AuditorBundle\Tests\Integrity\CheckpointAnchorListenerTest;
  * Copies each checkpoint, once committed, outside of the database ("providers.doctrine.integrity.anchor"): to the
  * file of "anchor.path", then to each of the "anchor.publishers".
  *
- * Every publisher is tried; the first failure is then thrown, so that the provider reports the checkpoint as stored
- * but not published (CheckpointDispatchException) and "audit:checkpoint" exits with 1.
+ * The copy is made before the listeners of the application (PRIORITY), so that one of them that fails or stops the
+ * propagation does not skip it. Every publisher is tried, a publisher that cannot be built included; the first
+ * failure is then thrown after the listeners of the application (FAILURE_PRIORITY), so that a copy that fails does not
+ * skip them either, and the provider reports the checkpoint as stored but not published (CheckpointDispatchException):
+ * "audit:checkpoint" exits with 1.
  *
  * @see CheckpointAnchorListenerTest
  */
 final readonly class CheckpointAnchorListener
 {
     /**
-     * Priority of the listener: before those of the application, one of which could fail or stop the propagation.
+     * Priority of the copy: before the listeners of the application, one of which could fail or stop the propagation.
      */
     public const int PRIORITY = 1_024;
 
     /**
-     * @param iterable<CheckpointPublisherInterface> $publishers
+     * Priority of the listener that throws the failure of the copy: after the listeners of the application.
      */
-    public function __construct(private iterable $publishers) {}
+    public const int FAILURE_PRIORITY = PHP_INT_MIN;
 
     /**
-     * @throws \Throwable the first failure of a publisher
+     * @var \WeakMap<CheckpointCreatedEvent, \Throwable>
+     */
+    private \WeakMap $failures;
+
+    /**
+     * @param iterable<CheckpointPublisherInterface|(\Closure(): CheckpointPublisherInterface)> $publishers built at
+     *                                                                                                      each use when
+     *                                                                                                      given as closures
+     */
+    public function __construct(private iterable $publishers)
+    {
+        $this->failures = new \WeakMap();
+    }
+
+    /**
+     * Publishes the checkpoint everywhere; the first failure is kept for throwFailure().
      */
     public function __invoke(CheckpointCreatedEvent $event): void
     {
         $failure = null;
         foreach ($this->publishers as $publisher) {
             try {
-                $publisher->publish($event->checkpoint);
+                ($publisher instanceof \Closure ? $publisher() : $publisher)->publish($event->checkpoint);
             } catch (\Throwable $throwable) {
                 $failure ??= $throwable;
             }
         }
 
         if ($failure instanceof \Throwable) {
+            $this->failures[$event] = $failure;
+        }
+    }
+
+    /**
+     * @throws \Throwable the first failure of a publisher for this checkpoint
+     */
+    public function throwFailure(CheckpointCreatedEvent $event): void
+    {
+        $failure = $this->failures[$event] ?? null;
+        if ($failure instanceof \Throwable) {
+            unset($this->failures[$event]);
+
             throw $failure;
         }
     }

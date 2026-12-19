@@ -95,6 +95,7 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -1021,7 +1022,8 @@ class DHAuditorBundle extends AbstractBundle
      */
     private function loadCheckpointAnchor(ServicesConfigurator $services, array $config): void
     {
-        $publishers = array_map(static fn (string $publisher): Reference => new Reference($publisher), $config['publishers']);
+        // built at each use: a publisher that cannot be built is the failure of that publisher only
+        $publishers = array_map(static fn (string $publisher): ServiceClosureArgument => new ServiceClosureArgument(new Reference($publisher)), $config['publishers']);
         if (null !== $config['path']) {
             $services->set('dh_auditor.integrity.anchor_log', NdjsonCheckpointLog::class)
                 ->factory([CheckpointAnchorListener::class, 'log'])
@@ -1037,6 +1039,7 @@ class DHAuditorBundle extends AbstractBundle
         $services->set(CheckpointAnchorListener::class)
             ->args([$publishers])
             ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => '__invoke', 'priority' => CheckpointAnchorListener::PRIORITY])
+            ->tag('kernel.event_listener', ['event' => CheckpointCreatedEvent::class, 'method' => 'throwFailure', 'priority' => CheckpointAnchorListener::FAILURE_PRIORITY])
         ;
     }
 
