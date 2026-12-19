@@ -74,14 +74,18 @@ bin/console messenger:consume scheduler_dh_auditor_retention
 
 A scheduled run only applies **explicit** policies: an entity without a policy is left untouched, unless
 `default_max_age` is set. Every policy is checked before anything is deleted, and a run is skipped while
-`audit:clean` runs on the same host. Each pruned entity is logged on the `auditor` channel.
+`audit:clean` runs on the same host. Each pruned entity is logged on the `auditor` channel; an entity that cannot be
+pruned (a chained table being adopted, an unreachable database) is logged as an error and does not stop the others,
+and the run then fails with its error, so that Messenger reports it.
 
 > [!WARNING]
 > Deleted entries are gone: the history of the objects starts after them. To keep a starting point, see
 > [Snapshots](snapshots.md).
 
 On a chained audit table (see [Integrity](integrity.md)), only the start of the table is deleted, up to the first entry
-kept, and the deletion is recorded in a `prune` checkpoint (signed when a signing key is set).
+kept, and the deletion is recorded in a `prune` checkpoint (signed when a signing key is set). While an
+[adoption](integrity.md#-adopting-existing-entries) of the table is in progress, its pruning is refused, `audit:clean --dry-run` too: the other
+tables are pruned.
 
 ## 🚀 Next Steps
 

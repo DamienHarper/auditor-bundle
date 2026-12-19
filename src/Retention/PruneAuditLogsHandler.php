@@ -54,7 +54,11 @@ final readonly class PruneAuditLogsHandler
     }
 
     /**
+     * An entity that cannot be pruned (a chained table being adopted, say) is logged and does not stop the others; the
+     * first error is then thrown (so that Messenger reports the run as failed).
+     *
      * @throws InvalidArgumentException when a retention policy is invalid (nothing is deleted then)
+     * @throws \Throwable               the first error of an entity
      */
     #[AsMessageHandler(handles: PruneAuditLogsMessage::class)]
     public function __invoke(PruneAuditLogsMessage $message): void
@@ -83,14 +87,27 @@ final readonly class PruneAuditLogsHandler
         $policies = $pruner->getPolicies($entities);
         $defaultCutoff = null === $this->defaultMaxAge ? null : new RetentionPolicy($this->defaultMaxAge)->getCutoff($pruner->now());
 
+        $failure = null;
         foreach ($entities as $entity) {
             $policy = $policies[$entity] ?? null;
             if (null === $policy && !$defaultCutoff instanceof \DateTimeImmutable) {
                 continue;
             }
 
-            $statements = $pruner->pruneEntity($entity, $policy, $defaultCutoff);
+            try {
+                $statements = $pruner->pruneEntity($entity, $policy, $defaultCutoff);
+            } catch (\Throwable $throwable) {
+                $this->logger->error('Audit logs of "{entity}" could not be pruned: {error}', ['entity' => $entity, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
+                $failure ??= $throwable;
+
+                continue;
+            }
+
             $this->logger->info('Audit logs of "{entity}" pruned.', ['entity' => $entity, 'statements' => $statements]);
+        }
+
+        if ($failure instanceof \Throwable) {
+            throw $failure;
         }
     }
 }
