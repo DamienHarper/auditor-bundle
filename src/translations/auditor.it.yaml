@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Apri nel visualizzatore'
     empty: 'Ancora nessuna attività.'
 
+  integrity:
+    title: 'Integrità'
+    subtitle: 'Catene di hash delle tabelle di audit, come le ha lasciate l’ultima verifica registrata.'
+    state:
+      verified: 'Verificata'
+      failed: 'Violazioni'
+      not_verified: 'Non verificata'
+      untrusted: 'Registro non affidabile'
+    state_help:
+      verified: 'Intatta all’ultima verifica.'
+      failed: 'L’ultima verifica ha trovato violazioni (voci modificate, eliminate o aggiunte, o una tabella che non ha potuto leggere): esegui audit:verify per i dettagli.'
+      not_verified: 'Nessuna verifica registrata per questa tabella: esegui audit:verify.'
+      untrusted: 'La firma dell’ultimo registro di verifica non è valida: potrebbe essere stato modificato. Esegui audit:verify.'
+    late: 'In ritardo'
+    late_help: 'L’ultima verifica è più vecchia di due esecuzioni della verifica pianificata.'
+    last_verification: 'Ultima verifica'
+    never_verified: 'mai'
+    violations: '{0} nessuna violazione|{1} 1 violazione|]1,Inf[ %number% violazioni'
+    entries: '{0} %number% voci verificate|{1} %number% voce verificata|]1,Inf[ %number% voci verificate'
+    from_last_seal: 'dall’ultimo sigillo'
+    anchored: 'confrontata con la copia ancorata'
+    notices: 'Avvisi'
+    last_seal: 'Ultimo sigillo'
+    never_sealed: 'mai'
+    timestamped: 'con marca temporale'
+    unsealed: '{0} nessuna voce da allora|{1} 1 voce da allora|]1,Inf[ %number% voci da allora'
+    unsealed_more: 'più di %count% voci da allora'
+    adoption: 'Adozione di voci precedenti in corso'
+    sealed: 'Sigillata'
+    sealed_help: 'Le modifiche mostrate sono coperte dal sigillo firmato del %date%: modificarne una lo romperebbe.'
+    tables: '[0,1] %count% tabella concatenata|]1,Inf[ %count% tabelle concatenate'
+
 time_ago:
   seconds_ago: '{0} proprio ora|{1} 1 secondo fa|]1,Inf[ %count% secondi fa'
   minutes_ago: '{1} 1 minuto fa|]1,Inf[ %count% minuti fa'

@@ -12,7 +12,24 @@ This section contains upgrade guides for major versions.
 
 - ⬆️ [Upgrading to 8.0](v8.md) - From 7.x to 8.0
 - ⬆️ [Upgrading to 7.0](v7.md) - From 6.x to 7.0
+- ⬆️ Upgrading to 8.3 - From 8.2 to 8.3, below
 - ⬆️ Upgrading to 8.2 - From 8.1 to 8.2, below
+
+## ⬆️ Upgrading to 8.3
+
+8.3 needs `damienharper/auditor-doctrine-provider` 2.3. The schema only changes when
+[integrity](../maintenance/integrity.md) is turned on (it is off by default): then run `audit:schema:update`. With
+`mcp` on, `damienharper/auditor-mcp` must be 1.1 or later. Run `assets:install`: `app.css` changed.
+
+- **Integrity**: `providers.doctrine.integrity` turns on the hash chain, the signed checkpoints and the scheduled seals
+  and verifications (see [Integrity](../maintenance/integrity.md)); each verification is stored, unless
+  `integrity.verify.record` is false (a host with the verify keys only, or a read-only database user).
+- **Viewer**: with integrity on, the overview lists the chained tables, the entity stream shows a panel (block
+  `dh_auditor_integrity`) and the actions covered by the last seal are marked (see
+  [Integrity](../viewer/index.md#-integrity), `viewer.integrity` to hide it). A template that overrides
+  `Audit/audits.html.twig` gets `integrity` (by audit table), `Audit/entity_stream.html.twig` gets `integrity` (null
+  when the entity is not chained) and `History/_row.html.twig` gets `row.sealed` (the date of the seal, or null).
+- **MCP**: the `get_integrity_status` tool (`mcp.integrity_status`).
 
 ## ⬆️ Upgrading to 8.2
 

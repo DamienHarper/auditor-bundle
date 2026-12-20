@@ -6,6 +6,7 @@ dh_auditor:
         expose_ip: true
         expose_username: false
         value_search: false
+        integrity_status: false
         redacted_fields:
             - 'email'
             - 'DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post::body'

@@ -1,0 +1,13 @@
+dh_auditor:
+    providers:
+        doctrine:
+            entities:
+                DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post: ~
+            viewer:
+                enabled: true
+            integrity:
+                enabled: true
+                verify_keys: 'p/bfr484uJuozmSbWU+R5NAf3Ff5yUk99DteUKmYc2c='
+                verify:
+                    schedule: '0 3 * * *'
+                    record: false

@@ -87,6 +87,15 @@ dh_auditor:
                 verify_keys: []                     # public keys of former signing keys
                 checkpoint:
                     schedule: ~                     # cron expression sealing the chained tables; needs signing_key
+                timestamp:
+                    authorities: []                 # RFC 3161 authorities of the seals: URL, {url, policy, name} or {service}
+                anchor:
+                    path: ~                         # copy of each checkpoint outside the database, created empty once
+                    publishers: []                  # other CheckpointPublisherInterface services
+                verify:
+                    schedule: ~                     # cron expression of the scheduled verification (against anchor.path)
+                    from_last_seal: false
+                    record: true                    # store a verification record of each table, which the viewer shows
             entities:
                 App\Entity\Post: ~                  # audited with defaults
                 App\Entity\User:
@@ -109,6 +118,7 @@ dh_auditor:
                     layout: 'bottom'                # 'bottom' or 'inline'
                     cache: { enabled: true, pool: 'cache.app', ttl: 300 }
                 access_log: false                   # log each viewer / export request (Monolog channel "auditor", info)
+                integrity: true                     # state of the chained tables, "Sealed" actions (nothing verified at page load)
             retention:                              # scheduled pruning, disabled unless schedule is set
                 schedule: ~                         # cron expression, e.g. '0 3 * * *'
                 default_max_age: ~                  # ISO 8601 duration for entities without a policy
@@ -328,14 +338,16 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 | `audit:export` | Export entries (`entity` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
 | `audit:snapshot` | Write a snapshot `insert` entry for existing rows when auditing is added to a populated database (`entities` argument or `--all`, `--batch-size`, `--dry-run`; skips entities that already have a history unless `--force`) |
 | `audit:roots:rebuild` | Rebuild the audit root index after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`); run `audit:schema:update --force` first (it creates the `audit_root` table) |
-| `audit:verify` | Verify the chained audit tables (`entities` argument, `--from-last-seal`, `--format=json`); exits 1 on a finding |
+| `audit:verify` | Verify the chained audit tables (`entities` argument, `--from-last-seal`, `--anchor=<path>`, `--format=json`) and store a verification record of each (`--no-record`: none, needed where only the verify keys are); exits 1 on a finding |
 | `audit:checkpoint` | Seal each chained table with a checkpoint signed by `integrity.signing_key` (schedule it, or use `integrity.checkpoint.schedule`) |
 | `audit:integrity:keygen` | Print a new Ed25519 key pair (needs `ext-sodium`); stores nothing |
+| `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`entities`, `--batch-size`, `--seal`, `--dry-run`, `--abandon`) |
 | `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
 | `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<identifier>`: reads as that user; without it, only entities with no `view` role). Needs `dh_auditor.mcp: true` and `damienharper/auditor-mcp` |
 
 MCP server (opt-in): `dh_auditor.mcp` takes `expose_ip` (false), `expose_username` (true), `expose_extra_data` (false),
-`redacted_fields` (`email` or `App\Entity\User::phone`; not searchable by value), `value_search` (true), page limits,
+`redacted_fields` (`email` or `App\Entity\User::phone`; not searchable by value), `value_search` (true),
+`integrity_status` (true: `get_integrity_status`, whole-table counts whatever the `read_scope`), page limits,
 and `http: {enabled: true, required_role: ...}` for the `/audit/mcp` endpoint (needs `symfony/psr-http-message-bridge` and `nyholm/psr7`; put it behind a firewall of
 the app, e.g. a stateless `access_token` one). Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/mcp
 
@@ -392,8 +404,8 @@ final class RenameUserTest extends KernelTestCase
 
 ## Common mistakes
 
-- Turning `integrity` on without running the schema update (`hash` / `previous_hash` columns, `audit_chain` and
-  `audit_checkpoint` tables), or on PostgreSQL / MariaDB 11.6+ in REPEATABLE READ (READ COMMITTED needed), or with
+- Turning `integrity` on without running the schema update (`hash` / `previous_hash` columns, `audit_chain`,
+  `audit_checkpoint` and `audit_verification` tables), or on PostgreSQL / MariaDB 11.6+ in REPEATABLE READ (READ COMMITTED needed), or with
   an audit table stored on another connection than its entity (refused), or two storages with a chained audit table of
   the same name (refused). Turning it off for a chained table is
   refused by the schema update. Docs: https://damienharper.github.io/auditor-docs/auditor-bundle/maintenance/integrity

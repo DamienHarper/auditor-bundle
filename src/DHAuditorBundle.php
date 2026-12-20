@@ -86,6 +86,7 @@ use DH\AuditorBundle\User\UserProvider;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorBundle\Viewer\HistoryRows;
+use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use DH\AuditorBundle\Viewer\ObjectExistence;
 use DH\AuditorBundle\Viewer\ObjectHistory;
 use DH\AuditorBundle\Viewer\Overview;
@@ -119,7 +120,7 @@ use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
  *     checkpoint: array{schedule: ?string},
  *     timestamp: array{authorities: list<array{url: ?string, policy: ?string, name: ?string, service: ?string}>, trusted_certificates: list<string>, untrusted_certificates: list<string>},
  *     anchor: array{path: ?string, publishers: list<string>},
- *     verify: array{schedule: ?string, from_last_seal: bool},
+ *     verify: array{schedule: ?string, from_last_seal: bool, record: bool},
  * }
  *
  * @see Tests\DHAuditorBundleTest
@@ -220,6 +221,7 @@ class DHAuditorBundle extends AbstractBundle
             ->scalarPrototype()->end()
             ->end()
             ->booleanNode('value_search')->defaultTrue()->info('Whether the tools can search the entries by the values of their fields')->end()
+            ->booleanNode('integrity_status')->defaultTrue()->info('Whether get_integrity_status is listed (a status covers the whole audit table: off to keep the counts of a table away from users limited by a read scope)')->end()
             ->arrayNode('http')
             ->info('Streamable HTTP endpoint, at "mcp" under the prefix of the "auditor" routes (needs symfony/psr-http-message-bridge and nyholm/psr7)')
             ->canBeEnabled()
@@ -348,6 +350,8 @@ class DHAuditorBundle extends AbstractBundle
                 $this->loadScheduledRetention($services, $retentionConfig);
                 $this->loadCheckpointAnchor($services, $integrityConfig['anchor']);
                 $this->loadScheduledIntegrity($services, $integrityConfig['checkpoint']['schedule'], $integrityConfig['verify'], $integrityConfig['anchor']['path']);
+                // a verification that records nothing cannot be late
+                $this->loadViewerIntegrity($services, $providerConfig['viewer'], $integrityConfig['verify']['record'] ? $integrityConfig['verify']['schedule'] : null);
                 // The alias dh_auditor.provider.doctrine is defined by loadDoctrineProvider(),
                 // so we can register a named argument alias here.
                 $builder->registerAliasForArgument('dh_auditor.provider.doctrine', ProviderInterface::class, 'doctrineProvider');
@@ -707,6 +711,7 @@ class DHAuditorBundle extends AbstractBundle
             ->args([
                 new Reference('twig'),
                 new Reference(ActivityGraphProvider::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+                new Reference(IntegrityStatuses::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
             ])
             ->tag('controller.service_arguments')
         ;
@@ -897,6 +902,7 @@ class DHAuditorBundle extends AbstractBundle
             'enabled' => false,
             'page_size' => Reader::PAGE_SIZE,
             'access_log' => false,
+            'integrity' => true,
             'activity_graph' => $defaultActivityGraphOptions,
         ];
         if (\array_key_exists('viewer', $doctrine)) {
@@ -918,6 +924,11 @@ class DHAuditorBundle extends AbstractBundle
                 $doctrine['viewer']['access_log'] ??= false;
                 if (!\is_bool($doctrine['viewer']['access_log'])) {
                     throw new \InvalidArgumentException(\sprintf('The "viewer.access_log" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['access_log'])));
+                }
+
+                $doctrine['viewer']['integrity'] ??= true;
+                if (!\is_bool($doctrine['viewer']['integrity'])) {
+                    throw new \InvalidArgumentException(\sprintf('The "viewer.integrity" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['integrity'])));
                 }
 
                 // Normalize activity_graph options
@@ -1069,9 +1080,26 @@ class DHAuditorBundle extends AbstractBundle
     }
 
     /**
+     * Integrity statuses of the viewer ("viewer.integrity", on by default): the badges of the overview, the panel of
+     * an entity stream and the seal of each action, read from the verification records.
+     *
+     * @param array<string, mixed>|bool $viewer
+     */
+    private function loadViewerIntegrity(ServicesConfigurator $services, array|bool $viewer, ?string $verifySchedule): void
+    {
+        if (!\is_array($viewer) || true !== ($viewer['enabled'] ?? false) || false === ($viewer['integrity'] ?? true)) {
+            return;
+        }
+
+        $services->set(IntegrityStatuses::class)
+            ->args([new Reference(Reader::class), true, $verifySchedule])
+        ;
+    }
+
+    /**
      * Scheduled seals ("checkpoint.schedule") and verifications ("verify.schedule"), on one schedule.
      *
-     * @param array{schedule: ?string, from_last_seal: bool} $verify
+     * @param array{schedule: ?string, from_last_seal: bool, record: bool} $verify
      */
     private function loadScheduledIntegrity(ServicesConfigurator $services, ?string $sealSchedule, array $verify, ?string $anchorPath): void
     {
@@ -1099,6 +1127,7 @@ class DHAuditorBundle extends AbstractBundle
                     $verify['from_last_seal'],
                     null === $anchorPath ? null : new Reference('dh_auditor.integrity.anchor_log'),
                     new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    $verify['record'],
                 ])
                 ->tag('messenger.message_handler')
                 ->tag('monolog.logger', ['channel' => 'auditor'])
@@ -1128,7 +1157,7 @@ class DHAuditorBundle extends AbstractBundle
             'checkpoint' => ['schedule' => null],
             'timestamp' => ['authorities' => [], 'trusted_certificates' => [], 'untrusted_certificates' => []],
             'anchor' => ['path' => null, 'publishers' => []],
-            'verify' => ['schedule' => null, 'from_last_seal' => false],
+            'verify' => ['schedule' => null, 'from_last_seal' => false, 'record' => true],
         ];
         if (null === $integrity) {
             return $normalized;
@@ -1210,8 +1239,8 @@ class DHAuditorBundle extends AbstractBundle
 
         $verify = $integrity['verify'] ?? null;
         if (null !== $verify) {
-            if (!\is_array($verify) || [] !== array_diff(array_keys($verify), ['schedule', 'from_last_seal'])) {
-                throw new \InvalidArgumentException('The "integrity.verify" option of the doctrine provider must be an array with "schedule" and/or "from_last_seal" keys.');
+            if (!\is_array($verify) || [] !== array_diff(array_keys($verify), ['schedule', 'from_last_seal', 'record'])) {
+                throw new \InvalidArgumentException('The "integrity.verify" option of the doctrine provider must be an array with "schedule", "from_last_seal" and/or "record" keys.');
             }
 
             $fromLastSeal = $verify['from_last_seal'] ?? false;
@@ -1219,9 +1248,15 @@ class DHAuditorBundle extends AbstractBundle
                 throw new \InvalidArgumentException(\sprintf('The "integrity.verify.from_last_seal" option of the doctrine provider must be a boolean, %s given.', get_debug_type($fromLastSeal)));
             }
 
+            $record = $verify['record'] ?? true;
+            if (!\is_bool($record)) {
+                throw new \InvalidArgumentException(\sprintf('The "integrity.verify.record" option of the doctrine provider must be a boolean, %s given.', get_debug_type($record)));
+            }
+
             $normalized['verify'] = [
                 'schedule' => $this->normalizeIntegritySchedule($verify['schedule'] ?? null, 'verify', 'Scheduled audit verifications'),
                 'from_last_seal' => $fromLastSeal,
+                'record' => $record,
             ];
         }
 

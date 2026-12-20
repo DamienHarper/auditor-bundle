@@ -1,6 +1,7 @@
 {% extends "@DHAuditor/layout.html.twig" %}
 
 {% import '@DHAuditor/Audit/helpers/helper.html.twig' as helper %}
+{% import '@DHAuditor/Audit/helpers/integrity.html.twig' as integrity_helper %}
 
 {% block dh_auditor_content %}
 {#- Root of the viewer content: bounds the reset of viewer.css, for a layout that extends the one of the application -#}
@@ -23,6 +24,29 @@
             <p class="dh:mt-2 dh:text-xs dh:text-dh-muted-foreground">{{ 'audit.home.bulk_note'|trans(domain='auditor') }}</p>
         {% endif %}
     </section>
+
+    {% if integrity is defined and integrity is not empty %}
+    <section class="dh:mt-8" data-dh-auditor-integrity-tables>
+        <div class="dh:mb-3">
+            <h2 class="dh:text-sm dh:font-semibold">{{ 'audit.integrity.title'|trans(domain='auditor') }}</h2>
+            <p class="dh:text-xs dh:text-dh-muted-foreground">{{ 'audit.integrity.subtitle'|trans(domain='auditor') }} {{ 'audit.integrity.tables'|trans({'%count%': integrity|length}, 'auditor') }}.</p>
+        </div>
+        <ul class="dh:divide-y dh:divide-dh-border dh:rounded-xl dh:border dh:border-dh-border dh:bg-dh-card">
+            {% for table, data in integrity %}
+                <li class="dh:flex dh:flex-col dh:gap-2 dh:px-4 dh:py-3" data-dh-auditor-integrity-table="{{ table }}">
+                    <div class="dh:flex dh:flex-wrap dh:items-center dh:gap-2">
+                        {{ integrity_helper.badge(data.status, data.late) }}
+                        <span class="dh:font-mono dh:text-xs dh:text-dh-muted-foreground">{{ table }}</span>
+                        {% for entity in data.entities %}
+                            <a href="{{ path('dh_auditor_show_entity_stream', {entity: helper.namespaceToParam(entity)}) }}" class="dh:text-sm dh:font-medium dh:hover:underline" title="{{ entity }}">{{ dh_auditor_entity_name(entity, 2) }}</a>
+                        {% endfor %}
+                    </div>
+                    {{ integrity_helper.facts(data.status) }}
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
 
     <section class="dh:mt-8">
         <div class="dh:mb-3 dh:flex dh:flex-col dh:gap-3 dh:sm:flex-row dh:sm:items-center dh:sm:justify-between">

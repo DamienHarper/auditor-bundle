@@ -1,6 +1,7 @@
 {% extends "@DHAuditor/layout.html.twig" %}
 
 {% import '@DHAuditor/Audit/helpers/helper.html.twig' as helper %}
+{% import '@DHAuditor/Audit/helpers/integrity.html.twig' as integrity_helper %}
 
 {% set id = null %}
 
@@ -92,6 +93,21 @@
         </div>
     </div>
     {% endblock dh_auditor_header %}
+
+    {#- Integrity of the audit table of the entity, when it is chained -#}
+    {% block dh_auditor_integrity %}
+    {% if integrity is defined and integrity %}
+        <section class="dh:mb-6 dh:flex dh:flex-col dh:gap-2 dh:rounded-xl dh:border dh:border-dh-border dh:bg-dh-card dh:p-4" data-dh-auditor-integrity-panel>
+            <div class="dh:flex dh:flex-wrap dh:items-center dh:gap-2">
+                <h2 class="dh:text-sm dh:font-semibold">{{ 'audit.integrity.title'|trans(domain='auditor') }}</h2>
+                {{ integrity_helper.badge(integrity.status, integrity.late) }}
+                <span class="dh:font-mono dh:text-xs dh:text-dh-muted-foreground">{{ integrity.status.auditTable }}</span>
+            </div>
+            <p class="dh:text-xs dh:text-dh-muted-foreground">{{ ('audit.integrity.state_help.' ~ integrity.status.state().value)|trans(domain='auditor') }}{% if integrity.late %} {{ 'audit.integrity.late_help'|trans(domain='auditor') }}{% endif %}</p>
+            {{ integrity_helper.facts(integrity.status) }}
+        </section>
+    {% endif %}
+    {% endblock dh_auditor_integrity %}
 
     {# Actions of the page #}
     <section data-dh-auditor-actions>

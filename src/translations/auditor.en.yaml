@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Open in the viewer'
     empty: 'No activity yet.'
 
+  integrity:
+    title: 'Integrity'
+    subtitle: 'Hash chains of the audit tables, as the last recorded verification left them.'
+    state:
+      verified: 'Verified'
+      failed: 'Violations'
+      not_verified: 'Not verified'
+      untrusted: 'Untrusted record'
+    state_help:
+      verified: 'Intact at the last verification.'
+      failed: 'The last verification found violations (entries changed, deleted or added, or a table it could not read): run audit:verify for the details.'
+      not_verified: 'No verification was recorded for this table: run audit:verify.'
+      untrusted: 'The signature of the last verification record does not verify: it may have been changed. Run audit:verify.'
+    late: 'Late'
+    late_help: 'The last verification is older than two runs of the scheduled verification.'
+    last_verification: 'Last verification'
+    never_verified: 'never'
+    violations: '{0} no violation|{1} 1 violation|]1,Inf[ %number% violations'
+    entries: '{0} %number% entries verified|{1} %number% entry verified|]1,Inf[ %number% entries verified'
+    from_last_seal: 'since the last seal'
+    anchored: 'compared with the anchored copy'
+    notices: 'Notices'
+    last_seal: 'Last seal'
+    never_sealed: 'never'
+    timestamped: 'timestamped'
+    unsealed: '{0} no entry since|{1} 1 entry since|]1,Inf[ %number% entries since'
+    unsealed_more: 'more than %count% entries since'
+    adoption: 'Adoption of older entries in progress'
+    sealed: 'Sealed'
+    sealed_help: 'The changes shown are covered by the signed seal of %date%: a change of one of them would break it.'
+    tables: '[0,1] %count% chained table|]1,Inf[ %count% chained tables'
+
 time_ago:
   seconds_ago: '{0} just now|{1} 1 second ago|]1,Inf[ %count% seconds ago'
   minutes_ago: '{1} 1 minute ago|]1,Inf[ %count% minutes ago'
