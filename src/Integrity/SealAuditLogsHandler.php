@@ -39,8 +39,9 @@ final readonly class SealAuditLogsHandler
     }
 
     /**
-     * Seals every chained audit table; a table that cannot be sealed is logged and the others are still sealed, then
-     * its error is thrown (so that Messenger reports the run as failed).
+     * Seals every chained audit table; a table that cannot be sealed is logged, its earlier checkpoints are still
+     * timestamped and anchored and the others are still sealed, then its error is thrown (so that Messenger reports
+     * the run as failed).
      *
      * @throws \LogicException when no signing key is configured
      * @throws \Throwable      the first error of a table
@@ -68,8 +69,8 @@ final readonly class SealAuditLogsHandler
             } catch (\Throwable $throwable) {
                 $this->logger->error('Audit table "{table}" could not be sealed: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
                 $failure ??= $throwable;
-
-                continue;
+                // its earlier checkpoints are still timestamped and anchored
+                $checkpoint = false;
             }
 
             if ($checkpoint instanceof Checkpoint) {
@@ -102,14 +103,19 @@ final readonly class SealAuditLogsHandler
         }
 
         try {
-            // sealed: the table has a checkpoint
+            // a table never sealed (its seal failed) has nothing to anchor
+            $checkpoints = $manager->getCheckpoints($auditTable);
+            if ([] === $checkpoints) {
+                return null;
+            }
+
             if (!$this->anchor->exists()) {
                 $this->logger->warning('The anchored copy of the checkpoints does not exist, although audit table "{table}" has checkpoints: create it empty to append them, unless it was deleted.', ['table' => $auditTable]);
 
                 return null;
             }
 
-            $published = $this->anchor->publishMissing($manager->getCheckpoints($auditTable));
+            $published = $this->anchor->publishMissing($checkpoints);
         } catch (\Throwable $throwable) {
             $this->logger->error('The checkpoints of audit table "{table}" could not be appended to the anchored copy: {error}', ['table' => $auditTable, 'error' => $throwable->getMessage(), 'exception' => $throwable]);
 

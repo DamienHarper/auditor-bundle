@@ -96,8 +96,16 @@ final readonly class CheckpointAnchorListener
      */
     public static function log(string $path, string $projectDir): NdjsonCheckpointLog
     {
-        $absolute = str_starts_with($path, '/') || str_starts_with($path, '\\') || 1 === preg_match('#^([A-Za-z]:[\\\/]|[A-Za-z][A-Za-z0-9+.-]*://)#', $path);
+        return new NdjsonCheckpointLog(self::isAbsolutePath($path) ? $path : mb_rtrim($projectDir, '/\\').'/'.$path);
+    }
 
-        return new NdjsonCheckpointLog($absolute ? $path : mb_rtrim($projectDir, '/\\').'/'.$path);
+    /**
+     * Whether a path is absolute: from the root, a Windows drive or a stream wrapper (scheme://).
+     *
+     * @internal
+     */
+    public static function isAbsolutePath(string $path): bool
+    {
+        return str_starts_with($path, '/') || str_starts_with($path, '\\') || 1 === preg_match('#^([A-Za-z]:[\\\/]|[A-Za-z][A-Za-z0-9+.-]*://)#', $path);
     }
 }

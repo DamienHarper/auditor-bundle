@@ -28,6 +28,7 @@ use DH\AuditorBundle\Integrity\IntegritySchedule;
 use DH\AuditorBundle\Integrity\SealAuditLogsHandler;
 use DH\AuditorBundle\Integrity\TimestampHttpClient;
 use DH\AuditorBundle\Integrity\VerifyAuditLogsHandler;
+use DH\AuditorBundle\Routing\RoutingLoader;
 use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
 use DH\AuditorBundle\Tests\Fixtures\Integrity\MemoryCheckpointPublisher;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
@@ -109,6 +110,20 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $this->assertSame([['channel' => 'auditor']], self::$definitions[SealAuditLogsHandler::class]['tags']['monolog.logger'] ?? null);
         $this->assertNull(self::$definitions[SealAuditLogsHandler::class]['arguments'][2], 'No anchored copy to complete without "anchor.path".');
         $this->assertArrayHasKey('messenger.transport.scheduler_'.IntegritySchedule::NAME, self::$definitions);
+        $this->assertSame(['viewer'], array_keys(self::$definitions[RoutingLoader::class]['arguments'][1]), 'The routing loader is given the viewer options, never the keys.');
+    }
+
+    public function testTheRelativeCertificatePathsAreResolvedAgainstTheProjectDirectory(): void
+    {
+        $configuration = DHAuditorBundle::createDoctrineProviderConfiguration([
+            'integrity_timestamp_trusted_certificates' => ['config/tsa/root.pem', 'C:\tsa\root.pem', 's3://bucket/root.pem'],
+            'integrity_timestamp_untrusted_certificates' => ['/etc/tsa/intermediate.pem'],
+        ], '/srv/app/');
+
+        $verifier = $configuration->getTimestampVerifier();
+        $this->assertInstanceOf(TimestampVerifier::class, $verifier);
+        $this->assertSame(['/srv/app/config/tsa/root.pem', 'C:\tsa\root.pem', 's3://bucket/root.pem'], new \ReflectionProperty(TimestampVerifier::class, 'trustedCertificates')->getValue($verifier));
+        $this->assertSame(['/etc/tsa/intermediate.pem'], new \ReflectionProperty(TimestampVerifier::class, 'untrustedCertificates')->getValue($verifier));
     }
 
     public function testTimestampsAnchorAndVerificationAreWired(): void
@@ -130,7 +145,10 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $verifier = $configuration->getTimestampVerifier();
         $this->assertInstanceOf(TimestampVerifier::class, $verifier);
         $this->assertTrue($verifier->canVerifyAuthorities(), 'The trusted certificates are passed to the provider.');
-        $this->assertSame(['/etc/tsa/intermediate.pem'], new \ReflectionProperty(TimestampVerifier::class, 'untrustedCertificates')->getValue($verifier), 'The untrusted certificates are passed to the provider.');
+        $projectDir = $container->getParameter('kernel.project_dir');
+        $this->assertIsString($projectDir);
+        $this->assertSame(['/etc/tsa/root.pem', $projectDir.'/config/tsa/root.pem', $projectDir.'/config/tsa/env.pem'], new \ReflectionProperty(TimestampVerifier::class, 'trustedCertificates')->getValue($verifier), 'A relative path is resolved once the environment variables are known.');
+        $this->assertSame([$projectDir.'/config/tsa/intermediate.pem'], new \ReflectionProperty(TimestampVerifier::class, 'untrustedCertificates')->getValue($verifier), 'A relative path is resolved against the project directory.');
         $this->assertTrue($configuration->isIntegrityEnabled(Post::class), 'The other options are kept.');
 
         $listener = $container->get(CheckpointAnchorListener::class);
@@ -400,7 +418,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $kernel->addTestCompilerPass(new class implements CompilerPassInterface {
                 public function process(ContainerBuilder $container): void
                 {
-                    foreach ([SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, CheckpointAnchorListener::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME, 'dh_auditor.integrity.timestamp_client', 'dh_auditor.integrity.timestamp_authority.0'] as $id) {
+                    foreach ([RoutingLoader::class, SealAuditLogsHandler::class, VerifyAuditLogsHandler::class, CheckpointAnchorListener::class, IntegritySchedule::class, 'messenger.transport.scheduler_'.IntegritySchedule::NAME, 'dh_auditor.integrity.timestamp_client', 'dh_auditor.integrity.timestamp_authority.0'] as $id) {
                         if ($container->hasDefinition($id)) {
                             $definition = $container->getDefinition($id);
                             IntegrityConfigurationTest::capture($id, $definition->getClass(), $definition->getArguments(), $definition->getTags(), $definition->getFactory());
