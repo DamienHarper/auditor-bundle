@@ -210,6 +210,7 @@ again, it goes on where it stopped; if it cannot finish, `--abandon` puts the ol
 php bin/console audit:verify                    # every chained table, from the start
 php bin/console audit:verify --from-last-seal   # only the entries written since the last seal
 php bin/console audit:verify --format=json      # for monitoring
+php bin/console audit:verify --no-record        # without storing a verification record
 ```
 
 The command exits with 1 when something was found. It reads the entries by pages and can run while the application
@@ -218,7 +219,11 @@ writes.
 The bundle can verify the chains on a schedule too, on the same schedule as the seals (`verify.schedule`; with
 `anchor.path`, against the anchored copy). Each table is logged on the `auditor` channel, as an `error` with its
 first violations when something was found, and a `DH\Auditor\Event\ChainVerifiedEvent` is dispatched with its
-report, to alert (a listener that fails is logged and fails the run, once every table is verified). A table that
+report, to alert (a listener that fails is logged and fails the run, once every table is verified). Each result is
+stored as a verification record (`$event->record`, signed with `signing_key`; `verify.record: false` to skip it, as on a host that has the
+verify keys but not the signing key, where a verification cannot be recorded (each run would fail, without being retried); a record that cannot be stored fails the
+run), as `audit:verify` does unless given `--no-record`: the
+[viewer](../viewer/index.md#-integrity) shows the last one of each table. A table that
 cannot be verified (a read failed) is logged, gets a report holding an `unverifiable` violation, and fails the run. An anchored copy that cannot be read, or that does not exist although a table has checkpoints, is
 an `anchor_unavailable` violation of each table verified without it (in the report of the event, and in the log):
 
@@ -227,6 +232,7 @@ an `anchor_unavailable` violation of each table verified without it (in the repo
                 verify:
                     schedule: '0 3 * * *'     # every night
                     from_last_seal: false     # true: only the entries written since the last seal
+                    record: true              # false: store no verification record
 ```
 
 ```php

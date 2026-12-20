@@ -64,6 +64,7 @@ dh_auditor:
                 verify:
                     schedule: ~             # Cron expression for scheduled verifications (opt-in)
                     from_last_seal: false   # Verify only the entries written since the last seal
+                    record: true            # Store a verification record of each table
 ```
 
 ## ⚙️ Global Options
@@ -581,6 +582,7 @@ dh_auditor:
 | `enabled`   | `bool` | `false` | Enable the viewer   |
 | `page_size` | `int`  | `50`    | Actions per page of the lists of actions; revisions per page of the revisions of an object; default entries per page of the `<twig:DhAuditor:History>` component |
 | `access_log` | `bool` | `false` | Log each request of the viewer and of the export (`auditor` channel), see [Access Log](../viewer/index.md#access-log) |
+| `integrity` | `bool` | `true` | Show the integrity of the chained audit tables (badges, panel, sealed actions), see [Integrity](../viewer/index.md#-integrity) |
 | `activity_graph` | `array` | | Activity graph of the overview (`enabled`, `days`, `layout`, `cache`), see [Activity Graph](../viewer/index.md#-activity-graph) |
 
 ### retention
@@ -651,6 +653,7 @@ database requirements and what each check detects are described in
 | `anchor.publishers`   | `array`   | `[]`    | IDs of other `CheckpointPublisherInterface` services each checkpoint is published to |
 | `verify.schedule`     | `?string` | `~`     | Cron expression verifying every chained table on a schedule (`ChainVerifiedEvent` per table) |
 | `verify.from_last_seal` | `bool`  | `false` | Verify only the entries written since the last seal |
+| `verify.record`       | `bool`    | `true`  | Store a [verification record](https://damienharper.github.io/auditor-docs/auditor/concepts/integrity#-verification-records) of each table (signed with `signing_key`), which the viewer shows; off for a read-only database user, or a host with the verify keys but not the signing key (which cannot record: with a key, only the signed records are read) |
 
 `integrity: true` is the same as `integrity: { enabled: true }`.
 
@@ -712,6 +715,9 @@ Notes:
   violations) and dispatches a `ChainVerifiedEvent` with the report: a violation does not fail the run, a table that
   cannot be read does (its event holds an `unverifiable` violation), and so does a listener of the event that fails
   (logged; the other tables are still verified).
+- Keep the `doctrine_transaction` middleware off the bus that handles these messages: the seals and the verification
+  records are written in transactions of their own, and a run that fails at the end would roll back the records it
+  stored (on PostgreSQL, one failed write would also abort the writes after it).
 - The timestamp authorities given by URL need `symfony/http-client`, `psr/http-client` and `nyholm/psr7` (checked
   when the container is built); they use the `http_client` service when there is one.
 - The provider options `integrity_signing_key`, `integrity_verify_keys` and `integrity_timestamp_*` are set in this

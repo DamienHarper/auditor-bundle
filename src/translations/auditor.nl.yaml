@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Openen in de viewer'
     empty: 'Nog geen activiteit.'
 
+  integrity:
+    title: 'Integriteit'
+    subtitle: 'Hashketens van de audittabellen, zoals de laatst vastgelegde controle ze achterliet.'
+    state:
+      verified: 'Gecontroleerd'
+      failed: 'Schendingen'
+      not_verified: 'Niet gecontroleerd'
+      untrusted: 'Onbetrouwbaar verslag'
+    state_help:
+      verified: 'Intact bij de laatste controle.'
+      failed: 'De laatste controle vond schendingen (gewijzigde, verwijderde of toegevoegde regels, of een tabel die ze niet kon lezen): voer audit:verify uit voor de details.'
+      not_verified: 'Voor deze tabel is geen controle vastgelegd: voer audit:verify uit.'
+      untrusted: 'De handtekening van het laatste controleverslag klopt niet: het kan gewijzigd zijn. Voer audit:verify uit.'
+    late: 'Achter'
+    late_help: 'De laatste controle is ouder dan twee runs van de geplande controle.'
+    last_verification: 'Laatste controle'
+    never_verified: 'nooit'
+    violations: '{0} geen schending|{1} 1 schending|]1,Inf[ %number% schendingen'
+    entries: '{0} %number% regels gecontroleerd|{1} %number% regel gecontroleerd|]1,Inf[ %number% regels gecontroleerd'
+    from_last_seal: 'sinds het laatste zegel'
+    anchored: 'vergeleken met de verankerde kopie'
+    notices: 'Meldingen'
+    last_seal: 'Laatste zegel'
+    never_sealed: 'nooit'
+    timestamped: 'met tijdstempel'
+    unsealed: '{0} geen regel sindsdien|{1} 1 regel sindsdien|]1,Inf[ %number% regels sindsdien'
+    unsealed_more: 'meer dan %count% regels sindsdien'
+    adoption: 'Overname van oudere regels bezig'
+    sealed: 'Verzegeld'
+    sealed_help: 'De getoonde wijzigingen zijn gedekt door het ondertekende zegel van %date%: een wijziging ervan zou het breken.'
+    tables: '[0,1] %count% geketende tabel|]1,Inf[ %count% geketende tabellen'
+
 time_ago:
   seconds_ago: '{0} zojuist|{1} 1 seconde geleden|]1,Inf[ %count% seconden geleden'
   minutes_ago: '{1} 1 minuut geleden|]1,Inf[ %count% minuten geleden'

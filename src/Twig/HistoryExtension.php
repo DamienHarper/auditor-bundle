@@ -14,10 +14,11 @@ use DH\Auditor\Provider\Doctrine\Persistence\Helper\DoctrineHelper;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\User\User;
 use DH\AuditorBundle\Tests\Twig\HistoryExtensionTest;
+use Twig\Attribute\AsTwigFilter;
 use Twig\Attribute\AsTwigFunction;
 
 /**
- * Field-level history in templates: who changed a field last, and its label.
+ * Field-level history in templates: who changed a field last, its label, and dates in the auditor timezone.
  *
  * @see HistoryExtensionTest
  */
@@ -75,6 +76,16 @@ final readonly class HistoryExtension
     public function userClass(?string $fqdn): ?string
     {
         return null === $fqdn || '' === $fqdn || User::class === $fqdn ? null : $fqdn;
+    }
+
+    /**
+     * A date in the timezone of the audit entries (the "timezone" option), such as the dates of the integrity
+     * checkpoints and verifications, kept in UTC: shown with "timezone: false", as the dates of the actions.
+     */
+    #[AsTwigFilter('dh_auditor_in_timezone')]
+    public function inTimezone(\DateTimeImmutable $date): \DateTimeImmutable
+    {
+        return $date->setTimezone(new \DateTimeZone($this->provider->getAuditor()->getConfiguration()->timezone));
     }
 
     /**

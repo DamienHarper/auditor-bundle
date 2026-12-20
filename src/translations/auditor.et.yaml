@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Ava vaaturis'
     empty: 'Tegevust veel pole.'
 
+  integrity:
+    title: 'Terviklus'
+    subtitle: 'Auditi tabelite räsiahelad, nagu viimane salvestatud kontroll need jättis.'
+    state:
+      verified: 'Kontrollitud'
+      failed: 'Rikkumised'
+      not_verified: 'Kontrollimata'
+      untrusted: 'Ebausaldusväärne kirje'
+    state_help:
+      verified: 'Viimasel kontrollil muutmata.'
+      failed: 'Viimane kontroll leidis rikkumisi (muudetud, kustutatud või lisatud kirjeid või tabeli, mida see lugeda ei saanud): üksikasjad annab audit:verify.'
+      not_verified: 'Selle tabeli kohta pole kontrolli salvestatud: käivitage audit:verify.'
+      untrusted: 'Viimase kontrollikirje allkiri ei kehti: seda võidi muuta. Käivitage audit:verify.'
+    late: 'Hilinenud'
+    late_help: 'Viimane kontroll on vanem kui kaks ajastatud kontrolli käivitust.'
+    last_verification: 'Viimane kontroll'
+    never_verified: 'mitte kunagi'
+    violations: '{0} rikkumisi pole|{1} 1 rikkumine|]1,Inf[ %number% rikkumist'
+    entries: '{0} %number% kirjet kontrollitud|{1} %number% kirje kontrollitud|]1,Inf[ %number% kirjet kontrollitud'
+    from_last_seal: 'alates viimasest pitserist'
+    anchored: 'võrreldud ankurdatud koopiaga'
+    notices: 'Märkused'
+    last_seal: 'Viimane pitser'
+    never_sealed: 'mitte kunagi'
+    timestamped: 'ajatempliga'
+    unsealed: '{0} pärast seda kirjeid pole|{1} pärast seda 1 kirje|]1,Inf[ pärast seda %number% kirjet'
+    unsealed_more: 'pärast seda üle %count% kirje'
+    adoption: 'Vanemate kirjete ülevõtmine käib'
+    sealed: 'Pitseeritud'
+    sealed_help: 'Näidatud muudatused on kaetud %date% allkirjastatud pitseriga: nende muutmine rikuks selle.'
+    tables: '[0,1] %count% aheldatud tabel|]1,Inf[ %count% aheldatud tabelit'
+
 time_ago:
   seconds_ago: '{0} just nüüd|{1} 1 sekund tagasi|]1,Inf[ %count% sekundit tagasi'
   minutes_ago: '{1} 1 minut tagasi|]1,Inf[ %count% minutit tagasi'

@@ -50,7 +50,7 @@
   },
   "require-dev": {
     "dama/doctrine-test-bundle": "^8.8",
-    "damienharper/auditor-mcp": "^1.0",
+    "damienharper/auditor-mcp": "^1.1@dev",
     "dragonmantank/cron-expression": "^3.4",
     "gedmo/doctrine-extensions": "^3.0",
     "matthiasnoback/symfony-dependency-injection-test": "^6.0",
@@ -108,6 +108,9 @@
       "damienharper/*": "source",
       "*": "dist"
     }
+  },
+  "conflict": {
+    "damienharper/auditor-mcp": "<1.1"
   },
   "suggest": {
     "symfony/cache": "Required for activity graph caching in the audit viewer",

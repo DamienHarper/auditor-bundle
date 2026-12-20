@@ -27,6 +27,7 @@ dh_auditor:
                 verify:
                     schedule: '0 3 * * *'
                     from_last_seal: true
+                    record: false
 
 parameters:
     env(DH_AUDITOR_TSA_CERTIFICATE): 'config/tsa/env.pem'

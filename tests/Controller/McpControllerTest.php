@@ -97,7 +97,7 @@ final class McpControllerTest extends WebTestCase
         $result = $this->call(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 
         $this->assertSame(200, $this->client->getResponse()->getStatusCode());
-        $this->assertSame(['list_audited_entities', 'get_entity_history', 'get_root_history', 'get_transaction', 'search_entries', 'diff_between', 'count_entries'], array_column($result['tools'], 'name'), 'The Doctrine reader can count.');
+        $this->assertSame(array_keys(AuditTools::TOOLS), array_column($result['tools'], 'name'), 'The Doctrine reader can count and tell its integrity.');
     }
 
     public function testValueSearchAndCounts(): void

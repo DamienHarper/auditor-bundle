@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Ouvrir dans le viewer'
     empty: 'Aucune activité pour le moment.'
 
+  integrity:
+    title: 'Intégrité'
+    subtitle: 'Chaînes de hachage des tables d’audit, telles que les a laissées la dernière vérification enregistrée.'
+    state:
+      verified: 'Vérifiée'
+      failed: 'Violations'
+      not_verified: 'Non vérifiée'
+      untrusted: 'Relevé non fiable'
+    state_help:
+      verified: 'Intacte à la dernière vérification.'
+      failed: 'La dernière vérification a trouvé des violations (entrées modifiées, supprimées ou ajoutées, ou une table qu’elle n’a pas pu lire) : lancez audit:verify pour le détail.'
+      not_verified: 'Aucune vérification enregistrée pour cette table : lancez audit:verify.'
+      untrusted: 'La signature du dernier relevé de vérification ne se vérifie pas : il a pu être modifié. Lancez audit:verify.'
+    late: 'En retard'
+    late_help: 'La dernière vérification date de plus de deux passages de la vérification planifiée.'
+    last_verification: 'Dernière vérification'
+    never_verified: 'jamais'
+    violations: '{0} aucune violation|{1} 1 violation|]1,Inf[ %number% violations'
+    entries: '[0,1] %number% entrée vérifiée|]1,Inf[ %number% entrées vérifiées'
+    from_last_seal: 'depuis le dernier sceau'
+    anchored: 'comparée à la copie ancrée'
+    notices: 'Notices'
+    last_seal: 'Dernier sceau'
+    never_sealed: 'jamais'
+    timestamped: 'horodaté'
+    unsealed: '{0} aucune entrée depuis|{1} 1 entrée depuis|]1,Inf[ %number% entrées depuis'
+    unsealed_more: 'plus de %count% entrées depuis'
+    adoption: 'Adoption d’entrées anciennes en cours'
+    sealed: 'Scellée'
+    sealed_help: 'Les modifications affichées sont couvertes par le sceau signé du %date% : en changer une le briserait.'
+    tables: '[0,1] %count% table chaînée|]1,Inf[ %count% tables chaînées'
+
 time_ago:
   seconds_ago: '{0} à l''instant|{1} il y a 1 seconde|]1,Inf[ il y a %count% secondes'
   minutes_ago: '{1} il y a 1 minute|]1,Inf[ il y a %count% minutes'

@@ -24,6 +24,7 @@ use DH\AuditorBundle\Messenger\BlameContextMiddleware;
 use DH\AuditorBundle\Tests\Fixtures\Provider\StubProviderA;
 use DH\AuditorBundle\Tests\Fixtures\User\CustomUserProvider;
 use DH\AuditorBundle\User\ConsoleUserProvider;
+use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
 use PHPUnit\Framework\Assert;
@@ -427,6 +428,39 @@ final class DHAuditorBundleTest extends KernelTestCase
     public function testTheViewerAccessLogNeedsTheViewer(): void
     {
         $this->assertSame([], $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/access_log_without_viewer.yaml']));
+    }
+
+    public function testTheViewerShowsTheIntegrityByDefault(): void
+    {
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer.yaml']);
+
+        $this->assertTrue(self::getContainer()->has(IntegrityStatuses::class));
+        $configuration = self::getContainer()->getParameter('dh_auditor.provider.doctrine.configuration');
+        $this->assertIsArray($configuration);
+        $this->assertIsArray($configuration['viewer']);
+        $this->assertTrue($configuration['viewer']['integrity'], '"integrity" is normalized to true.');
+    }
+
+    public function testTheIntegrityOfTheViewerCanBeTurnedOff(): void
+    {
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_integrity_off.yaml']);
+
+        $this->assertFalse(self::getContainer()->has(IntegrityStatuses::class));
+    }
+
+    public function testTheIntegrityOfTheViewerNeedsTheViewer(): void
+    {
+        $this->viewerAccessListenersOfAKernelBootedWith([]);
+
+        $this->assertFalse(self::getContainer()->has(IntegrityStatuses::class));
+    }
+
+    public function testTheIntegrityOfTheViewerMustBeABoolean(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The "viewer.integrity" option of the doctrine provider must be a boolean, string given.');
+
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_integrity_not_boolean.yaml']);
     }
 
     #[\Override]

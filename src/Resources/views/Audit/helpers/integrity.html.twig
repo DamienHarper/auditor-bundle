@@ -1,0 +1,80 @@
+{#- Integrity of the chained audit tables (IntegrityStatus), as the last recorded verification left it. -#}
+
+{#- Classes of the badge of a state (IntegrityState value), "late" for a verification overdue. -#}
+{% macro tone(state, late) -%}
+    {%- if state == 'failed' -%}dh:bg-dh-delete dh:text-dh-delete-foreground
+    {%- elseif state == 'untrusted' or late -%}dh:border dh:border-dh-warning-border dh:bg-dh-warning dh:text-dh-warning-foreground
+    {%- elseif state == 'verified' -%}dh:bg-dh-create dh:text-dh-create-foreground
+    {%- else -%}dh:bg-dh-muted dh:text-dh-muted-foreground
+    {%- endif -%}
+{%- endmacro %}
+
+{#- The state of a table as a badge, its explanation as title; "late" appended when the verification is overdue. -#}
+{% macro badge(status, late) -%}
+    {%- set state = status.state().value -%}
+    <span class="dh:inline-flex dh:h-5 dh:items-center dh:gap-1 dh:whitespace-nowrap dh:rounded-full dh:px-2 dh:text-[11px] dh:font-medium {{ _self.tone(state, late) }}"
+          title="{{ ('audit.integrity.state_help.' ~ state)|trans(domain='auditor') }}{% if late %} {{ 'audit.integrity.late_help'|trans(domain='auditor') }}{% endif %}"
+          data-dh-auditor-integrity="{{ state }}{{ late ? ' late' : '' }}">
+        {%- if state == 'verified' -%}
+            <svg class="dh:size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        {%- elseif state == 'failed' or state == 'untrusted' -%}
+            <svg class="dh:size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+        {%- endif -%}
+        {{ ('audit.integrity.state.' ~ state)|trans(domain='auditor') }}
+        {%- if late %} · {{ 'audit.integrity.late'|trans(domain='auditor') }}{% endif -%}
+    </span>
+{%- endmacro %}
+
+{#- What the last verification and the last seal say of a table, in short facts. -#}
+{% macro facts(status) -%}
+    {%- set record = status.lastVerification -%}
+    {%- set seal = status.lastSeal -%}
+    <dl class="dh:grid dh:grid-cols-1 dh:gap-x-6 dh:gap-y-1 dh:text-xs dh:text-dh-muted-foreground dh:sm:grid-cols-2">
+        <div>
+            <dt class="dh:inline dh:font-medium dh:text-dh-foreground">{{ 'audit.integrity.last_verification'|trans(domain='auditor') }}</dt>
+            <dd class="dh:inline">
+                {%- if record -%}
+                    {{ ' ' }}<time datetime="{{ record.verifiedAt|date('c') }}" title="{{ record.verifiedAt|dh_auditor_in_timezone|format_datetime('full', 'medium', timezone: false) }}">{{ record.verifiedAt|dh_auditor_in_timezone|time_ago }}</time>
+                    · {{ 'audit.integrity.violations'|trans({'%count%': record.violationCount, '%number%': record.violationCount|format_number}, 'auditor') }}
+                    · {{ 'audit.integrity.entries'|trans({'%count%': record.entries, '%number%': record.entries|format_number}, 'auditor') }}
+                    {%- if record.fromLastSeal %} ({{ 'audit.integrity.from_last_seal'|trans(domain='auditor') }}){% endif -%}
+                    {%- if record.anchored %} · {{ 'audit.integrity.anchored'|trans(domain='auditor') }}{% endif -%}
+                {%- else %} {{ 'audit.integrity.never_verified'|trans(domain='auditor') }}
+                {%- endif -%}
+            </dd>
+        </div>
+        <div>
+            <dt class="dh:inline dh:font-medium dh:text-dh-foreground">{{ 'audit.integrity.last_seal'|trans(domain='auditor') }}</dt>
+            <dd class="dh:inline">
+                {%- if seal -%}
+                    {{ ' ' }}<time datetime="{{ seal.createdAt|date('c') }}" title="{{ seal.createdAt|dh_auditor_in_timezone|format_datetime('full', 'medium', timezone: false) }}">{{ seal.createdAt|dh_auditor_in_timezone|time_ago }}</time>
+                    {%- if seal.timestamps is not empty %} ({{ 'audit.integrity.timestamped'|trans(domain='auditor') }}){% endif -%}
+                {%- else %} {{ 'audit.integrity.never_sealed'|trans(domain='auditor') }}
+                {%- endif %}
+                · {% if status.hasMoreUnsealedEntries() -%}
+                    {{ 'audit.integrity.unsealed_more'|trans({'%count%': constant('DH\\Auditor\\Integrity\\IntegrityStatus::UNSEALED_COUNT_LIMIT')|format_number}, 'auditor') }}
+                {%- else -%}
+                    {{ 'audit.integrity.unsealed'|trans({'%count%': status.unsealedEntries, '%number%': status.unsealedEntries|format_number}, 'auditor') }}
+                {%- endif -%}
+            </dd>
+        </div>
+        {%- if record and record.violations is not empty %}
+            <div class="dh:sm:col-span-2 dh:font-mono">{{ record.violations|map((count, kind) => kind ~ ' × ' ~ count)|join(' · ') }}</div>
+        {%- endif %}
+        {%- if record and record.notices is not empty %}
+            <div class="dh:sm:col-span-2"><span class="dh:font-medium dh:text-dh-foreground">{{ 'audit.integrity.notices'|trans(domain='auditor') }}</span> <span class="dh:font-mono">{{ record.notices|map((count, kind) => kind ~ ' × ' ~ count)|join(' · ') }}</span></div>
+        {%- endif %}
+        {%- if status.adoptionInProgress %}
+            <div class="dh:sm:col-span-2 dh:text-dh-warning-foreground">{{ 'audit.integrity.adoption'|trans(domain='auditor') }}</div>
+        {%- endif %}
+    </dl>
+{%- endmacro %}
+
+{#- The mark of an action covered by the last seal of its tables. -#}
+{% macro sealed(date) -%}
+    <span class="dh:relative dh:z-10 dh:inline-flex dh:h-5 dh:items-center dh:gap-1 dh:rounded-full dh:border dh:border-dh-border dh:px-2 dh:text-[11px] dh:text-dh-muted-foreground"
+          title="{{ 'audit.integrity.sealed_help'|trans({'%date%': date|dh_auditor_in_timezone|format_datetime('medium', 'short', timezone: false)}, 'auditor') }}" data-dh-auditor-sealed>
+        <svg class="dh:size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        {{- 'audit.integrity.sealed'|trans(domain='auditor') -}}
+    </span>
+{%- endmacro %}

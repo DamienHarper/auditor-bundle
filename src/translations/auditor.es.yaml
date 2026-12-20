@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Abrir en el visor'
     empty: 'Todavía no hay actividad.'
 
+  integrity:
+    title: 'Integridad'
+    subtitle: 'Cadenas de hash de las tablas de auditoría, tal como las dejó la última verificación registrada.'
+    state:
+      verified: 'Verificada'
+      failed: 'Infracciones'
+      not_verified: 'Sin verificar'
+      untrusted: 'Registro no fiable'
+    state_help:
+      verified: 'Intacta en la última verificación.'
+      failed: 'La última verificación encontró infracciones (entradas modificadas, eliminadas o añadidas, o una tabla que no pudo leer): ejecute audit:verify para ver el detalle.'
+      not_verified: 'No se registró ninguna verificación para esta tabla: ejecute audit:verify.'
+      untrusted: 'La firma del último registro de verificación no es válida: puede haber sido modificado. Ejecute audit:verify.'
+    late: 'Atrasada'
+    late_help: 'La última verificación es anterior a dos ejecuciones de la verificación programada.'
+    last_verification: 'Última verificación'
+    never_verified: 'nunca'
+    violations: '{0} ninguna infracción|{1} 1 infracción|]1,Inf[ %number% infracciones'
+    entries: '{0} %number% entradas verificadas|{1} %number% entrada verificada|]1,Inf[ %number% entradas verificadas'
+    from_last_seal: 'desde el último sello'
+    anchored: 'comparada con la copia anclada'
+    notices: 'Avisos'
+    last_seal: 'Último sello'
+    never_sealed: 'nunca'
+    timestamped: 'con sello de tiempo'
+    unsealed: '{0} ninguna entrada desde entonces|{1} 1 entrada desde entonces|]1,Inf[ %number% entradas desde entonces'
+    unsealed_more: 'más de %count% entradas desde entonces'
+    adoption: 'Adopción de entradas antiguas en curso'
+    sealed: 'Sellada'
+    sealed_help: 'Los cambios mostrados están cubiertos por el sello firmado del %date%: modificar uno de ellos lo rompería.'
+    tables: '[0,1] %count% tabla encadenada|]1,Inf[ %count% tablas encadenadas'
+
 time_ago:
   seconds_ago: '{0} ahora mismo|{1} hace 1 segundo|]1,Inf[ hace %count% segundos'
   minutes_ago: '{1} hace 1 minuto|]1,Inf[ hace %count% minutos'

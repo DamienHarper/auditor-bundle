@@ -168,6 +168,38 @@ audit:
     open_in_viewer: 'Im Viewer öffnen'
     empty: 'Noch keine Aktivität.'
 
+  integrity:
+    title: 'Integrität'
+    subtitle: 'Hash-Ketten der Audit-Tabellen, wie die letzte gespeicherte Prüfung sie hinterlassen hat.'
+    state:
+      verified: 'Geprüft'
+      failed: 'Verstöße'
+      not_verified: 'Nicht geprüft'
+      untrusted: 'Unzuverlässiger Nachweis'
+    state_help:
+      verified: 'Bei der letzten Prüfung unverändert.'
+      failed: 'Die letzte Prüfung hat Verstöße gefunden (geänderte, gelöschte oder hinzugefügte Einträge, oder eine Tabelle, die sie nicht lesen konnte): audit:verify zeigt die Details.'
+      not_verified: 'Für diese Tabelle wurde keine Prüfung gespeichert: audit:verify ausführen.'
+      untrusted: 'Die Signatur des letzten Prüfnachweises ist ungültig: er wurde möglicherweise geändert. audit:verify ausführen.'
+    late: 'Überfällig'
+    late_help: 'Die letzte Prüfung ist älter als zwei Läufe der geplanten Prüfung.'
+    last_verification: 'Letzte Prüfung'
+    never_verified: 'nie'
+    violations: '{0} kein Verstoß|{1} 1 Verstoß|]1,Inf[ %number% Verstöße'
+    entries: '{0} %number% Einträge geprüft|{1} %number% Eintrag geprüft|]1,Inf[ %number% Einträge geprüft'
+    from_last_seal: 'seit dem letzten Siegel'
+    anchored: 'mit der verankerten Kopie verglichen'
+    notices: 'Hinweise'
+    last_seal: 'Letztes Siegel'
+    never_sealed: 'nie'
+    timestamped: 'mit Zeitstempel'
+    unsealed: '{0} kein Eintrag seitdem|{1} 1 Eintrag seitdem|]1,Inf[ %number% Einträge seitdem'
+    unsealed_more: 'mehr als %count% Einträge seitdem'
+    adoption: 'Übernahme älterer Einträge läuft'
+    sealed: 'Versiegelt'
+    sealed_help: 'Die angezeigten Änderungen sind durch das signierte Siegel vom %date% abgedeckt: eine Änderung daran würde es brechen.'
+    tables: '[0,1] %count% verkettete Tabelle|]1,Inf[ %count% verkettete Tabellen'
+
 time_ago:
   seconds_ago: '{0} gerade eben|{1} vor 1 Sekunde|]1,Inf[ vor %count% Sekunden'
   minutes_ago: '{1} vor 1 Minute|]1,Inf[ vor %count% Minuten'

@@ -10,6 +10,7 @@ use DH\Auditor\Integrity\Anchor\NdjsonCheckpointLog;
 use DH\Auditor\Integrity\Checkpoint;
 use DH\Auditor\Integrity\IntegrityReport;
 use DH\Auditor\Integrity\KeyPair;
+use DH\Auditor\Integrity\VerificationRecord;
 use DH\Auditor\Integrity\Violation;
 use DH\Auditor\Integrity\ViolationKind;
 use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
@@ -24,6 +25,7 @@ use Doctrine\DBAL\Exception as DBALException;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
 /**
  * @internal
@@ -68,6 +70,105 @@ final class VerifyAuditLogsHandlerTest extends TestCase
         $this->assertSame(ViolationKind::ModifiedEntry->value, $errors[0]['context']['violations'][0]['kind']);
     }
 
+    public function testEachVerificationIsRecordedAndGivenToTheEvent(): void
+    {
+        $this->writeAuthorAndPost();
+        $dispatcher = new EventDispatcher();
+        $records = [];
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$records): void {
+            $records[$event->report->auditTable] = $event->record;
+        });
+
+        new VerifyAuditLogsHandler($this->provider, $dispatcher)(new VerifyAuditLogsMessage());
+
+        $manager = new IntegrityManager($this->provider);
+        foreach ([Author::class, Post::class] as $entity) {
+            $record = $records[$this->auditTable($entity)] ?? null;
+            $this->assertInstanceOf(VerificationRecord::class, $record);
+            $this->assertTrue($record->valid);
+            $this->assertNotNull($record->signature, 'signed with the signing key');
+            $this->assertSame($record->id, $manager->getLastVerification($this->auditTable($entity))?->id);
+        }
+
+        // off: nothing stored, no record in the event
+        $records = [];
+        new VerifyAuditLogsHandler($this->provider, $dispatcher, record: false)(new VerifyAuditLogsMessage());
+        $this->assertSame([$this->auditTable(Author::class) => null, $this->auditTable(Post::class) => null], $records);
+    }
+
+    public function testATableThatCannotBeVerifiedIsRecordedAsSuch(): void
+    {
+        $this->writeAuthorAndPost();
+        $connection = $this->provider->getStorageServiceForEntity(Author::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
+
+        try {
+            new VerifyAuditLogsHandler($this->provider, new EventDispatcher())(new VerifyAuditLogsMessage());
+        } catch (DBALException) {
+        }
+
+        $record = new IntegrityManager($this->provider)->getLastVerification($this->auditTable(Author::class));
+        $this->assertInstanceOf(VerificationRecord::class, $record);
+        $this->assertFalse($record->valid);
+        $this->assertSame(['unverifiable' => 1], $record->violations);
+    }
+
+    public function testARecordThatCannotBeStoredFailsTheRun(): void
+    {
+        $this->writeAuthorAndPost();
+        $connection = $this->provider->getStorageServiceForEntity(Author::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('DROP TABLE '.$this->provider->getConfiguration()->getVerificationTableName());
+        $logger = new MemoryLogger();
+        $dispatcher = new EventDispatcher();
+        $reports = [];
+        $dispatcher->addListener(ChainVerifiedEvent::class, static function (ChainVerifiedEvent $event) use (&$reports): void {
+            $reports[] = [$event->report->auditTable, $event->record];
+        });
+        $thrown = null;
+
+        try {
+            new VerifyAuditLogsHandler($this->provider, $dispatcher, logger: $logger)(new VerifyAuditLogsMessage());
+        } catch (\Throwable $throwable) {
+            $thrown = $throwable;
+        }
+
+        $this->assertInstanceOf(DBALException::class, $thrown, 'The first failure is thrown, once every table is verified.');
+        $this->assertSame([[$this->auditTable(Author::class), null], [$this->auditTable(Post::class), null]], $reports, 'Every table is verified and dispatched.');
+        $failures = $logger->records('The verification of audit table "{table}" could not be recorded: {error}');
+        $this->assertCount(2, $failures);
+        $this->assertSame($thrown, $failures[0]['context']['exception']);
+    }
+
+    public function testWithTheVerifyKeysOnlyTheRunFailsWithoutRetry(): void
+    {
+        $this->writeAuthorAndPost();
+        $logger = new MemoryLogger();
+
+        try {
+            new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), logger: $logger)(new VerifyAuditLogsMessage());
+            $this->fail('The run is expected to fail.');
+        } catch (UnrecoverableMessageHandlingException $exception) {
+            $this->assertInstanceOf(\LogicException::class, $exception->getPrevious());
+        }
+
+        $this->assertCount(2, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'), 'Every table is verified.');
+    }
+
+    public function testWithTheVerifyKeysOnlyTheRunIsNotRetriedAfterAnotherFailure(): void
+    {
+        $this->writeAuthorAndPost();
+        // the first table cannot be verified: its error comes first
+        $connection = $this->provider->getStorageServiceForEntity(Author::class)->getEntityManager()->getConnection();
+        $connection->executeStatement('DROP TABLE '.$this->auditTable(Author::class));
+
+        try {
+            new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), logger: new MemoryLogger())(new VerifyAuditLogsMessage());
+            $this->fail('The run is expected to fail.');
+        } catch (UnrecoverableMessageHandlingException $exception) {
+            $this->assertInstanceOf(\LogicException::class, $exception->getPrevious());
+        }
+    }
+
     public function testTheCheckpointsAreComparedWithTheAnchoredCopy(): void
     {
         $path = sys_get_temp_dir().'/dh_auditor_bundle_anchor_'.bin2hex(random_bytes(4)).'.ndjson';
@@ -91,6 +192,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             $errors = $logger->records('Audit table "{table}" failed its verification: {violation_count} violation(s).');
             $this->assertCount(1, $errors);
             $this->assertSame(ViolationKind::AnchorMismatch->value, $errors[0]['context']['violations'][0]['kind']);
+            $this->assertTrue($manager->getLastVerification($this->auditTable(Post::class))?->anchored, 'recorded as compared with the anchored copy');
 
             // a copy not created yet: nothing to compare for a table without checkpoint
             unlink($path);
@@ -247,6 +349,9 @@ final class VerifyAuditLogsHandlerTest extends TestCase
 
         new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), fromLastSeal: true, logger: $logger)(new VerifyAuditLogsMessage());
         $this->assertCount(2, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'));
+        $manager = new IntegrityManager($this->provider);
+        $this->assertTrue($manager->getLastVerification($this->auditTable(Post::class))?->fromLastSeal);
+        $this->assertFalse($manager->getLastVerification($this->auditTable(Author::class))?->fromLastSeal, 'No seal to start from.');
 
         new VerifyAuditLogsHandler($this->provider, new EventDispatcher(), logger: $logger)(new VerifyAuditLogsMessage());
         $this->assertCount(1, $logger->records('Audit table "{table}" failed its verification: {violation_count} violation(s).'));
@@ -254,10 +359,10 @@ final class VerifyAuditLogsHandlerTest extends TestCase
 
     private function createAndInitDoctrineProvider(): void
     {
+        $keyPair = self::$keyPair ??= KeyPair::generate();
         $this->provider = $this->createDoctrineProvider($this->createProviderConfiguration([
             'integrity' => true,
-            'integrity_signing_key' => (self::$keyPair ??= KeyPair::generate())->secretKey,
-        ]));
+        ] + (str_starts_with($this->name(), 'testWithTheVerifyKeysOnly') ? ['integrity_verify_keys' => [$keyPair->publicKey]] : ['integrity_signing_key' => $keyPair->secretKey])));
     }
 
     private function configureEntities(): void
