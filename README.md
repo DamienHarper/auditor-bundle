@@ -8,6 +8,7 @@
 [![Total Downloads](https://poser.pugx.org/damienharper/auditor-bundle/downloads)](https://packagist.org/packages/damienharper/auditor-bundle)
 [![Monthly Downloads](https://poser.pugx.org/damienharper/auditor-bundle/d/monthly)](https://packagist.org/packages/damienharper/auditor-bundle)
 [![Daily Downloads](https://poser.pugx.org/damienharper/auditor-bundle/d/daily)](https://packagist.org/packages/damienharper/auditor-bundle)
+[![Sponsor](https://img.shields.io/badge/sponsor-DamienHarper-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/DamienHarper)
 
 `auditor-bundle`, formerly known as `DoctrineAuditBundle` integrates `auditor` library into any Symfony 8.1+ application.
 
@@ -78,6 +79,12 @@ affecting audited entities will be logged to audit logs automatically.
 Also, running schema update or similar will automatically setup audit logs for every 
 new auditable entity.
 
+
+## Sponsoring
+
+auditor is free and MIT licensed. If you or your company rely on it, [sponsoring its development](https://github.com/sponsors/DamienHarper)
+keeps it maintained and up to date with each Symfony, Laravel, Doctrine and PHP release. Organizations can sponsor
+from their GitHub account and are billed by GitHub. See the [sponsors of auditor](https://damienharper.github.io/auditor-docs/sponsors).
 
 ## Contributing
 `auditor-bundle` is an open source project. Contributions made by the community are welcome. 

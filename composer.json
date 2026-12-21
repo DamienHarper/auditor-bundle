@@ -16,6 +16,12 @@
       "email": "damien.harper@gmail.com"
     }
   ],
+  "funding": [
+    {
+      "type": "github",
+      "url": "https://github.com/sponsors/DamienHarper"
+    }
+  ],
   "minimum-stability": "dev",
   "prefer-stable": true,
   "require": {
