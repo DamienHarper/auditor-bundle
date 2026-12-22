@@ -13,7 +13,8 @@ use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
 /**
- * Provides activity graph data for audited entities.
+ * Provides activity graph data for audited entities, and holds the cache of the viewer ("viewer.cache" option): its
+ * action counts and filter lists are cached with the graph disabled ($enabled false) too.
  */
 final readonly class ActivityGraphProvider
 {
@@ -39,6 +40,7 @@ final readonly class ActivityGraphProvider
         private bool $cacheEnabled,
         private int $cacheTtl,
         private ?CacheItemPoolInterface $cache = null,
+        public private(set) bool $enabled = true,
     ) {}
 
     /**
@@ -170,7 +172,7 @@ final readonly class ActivityGraphProvider
     }
 
     /**
-     * Clear the activity graph cache.
+     * Clear the cache of the viewer.
      *
      * For one entity: its graph, its action count, its filter options and its filtered counts. The authors of the histories
      * (ObjectHistory::authors()) are only cleared with the whole cache (tag-aware pool).

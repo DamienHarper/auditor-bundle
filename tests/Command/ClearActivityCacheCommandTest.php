@@ -65,7 +65,7 @@ final class ClearActivityCacheCommandTest extends TestCase
         $tester->execute([]);
 
         $this->assertSame(0, $tester->getStatusCode());
-        $this->assertStringContainsString('All activity graph cache cleared', $tester->getDisplay());
+        $this->assertStringContainsString('All viewer cache cleared', $tester->getDisplay());
     }
 
     #[Test]

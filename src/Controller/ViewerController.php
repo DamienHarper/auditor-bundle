@@ -98,7 +98,7 @@ final readonly class ViewerController
             }
         }
 
-        $activityGraphEnabled = $this->activityGraphProvider instanceof ActivityGraphProvider;
+        $activityGraphEnabled = $this->activityGraphProvider instanceof ActivityGraphProvider && $this->activityGraphProvider->enabled;
         if ($activityGraphEnabled) {
             foreach ($audited as $entity => &$data) {
                 $activityData = $this->activityGraphProvider->getActivityDataWithRaw($entity, $reader);
@@ -715,7 +715,7 @@ final readonly class ViewerController
 
     /**
      * Number of actions of the entity stream, for its header: a pass over the matching audit entries (670 ms for
-     * 1,000,000 of them on MySQL), kept in the activity cache. Without filters, the count of the home page is shared;
+     * 1,000,000 of them on MySQL), kept in the cache of the viewer. Without filters, the count of the home page is shared;
      * with filters, it is cached only when every type, user and field asked for is one of the filter options and no
      * period is set, so that free values do not fill the cache with keys.
      *
@@ -753,8 +753,8 @@ final readonly class ViewerController
     }
 
     /**
-     * The activity cache, when the viewer shares its values between readers: off without the activity graph provider,
-     * and under a read scope, which makes them depend on the reader.
+     * The cache of the viewer, when it shares its values between readers: off without the activity graph provider, and
+     * under a read scope, which makes them depend on the reader.
      */
     private function sharedCache(Reader $reader): ?ActivityGraphProvider
     {

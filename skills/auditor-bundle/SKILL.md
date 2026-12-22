@@ -112,11 +112,11 @@ dh_auditor:
             viewer:                                 # or just `viewer: true`; disabled by default
                 enabled: false
                 page_size: 50                       # actions per page (the revisions picker counts revisions; also the default limit of <twig:DhAuditor:History>)
+                cache: { enabled: true, pool: 'cache.app', ttl: 300 } # action counts, filter lists, graph; `false` = always live
                 activity_graph:
                     enabled: true
                     days: 30                        # 1..30
                     layout: 'bottom'                # 'bottom' or 'inline'
-                    cache: { enabled: true, pool: 'cache.app', ttl: 300 }
                 access_log: false                   # log each viewer / export request (Monolog channel "auditor", info)
                 integrity: true                     # state of the chained tables, "Sealed" actions (nothing verified at page load)
             retention:                              # scheduled pruning, disabled unless schedule is set
@@ -342,7 +342,7 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 | `audit:checkpoint` | Seal each chained table with a checkpoint signed by `integrity.signing_key` (schedule it, or use `integrity.checkpoint.schedule`) |
 | `audit:integrity:keygen` | Print a new Ed25519 key pair (needs `ext-sodium`); stores nothing |
 | `audit:integrity:adopt` | Chain the entries written before `integrity` was enabled (`entities`, `--batch-size`, `--seal`, `--dry-run`, `--abandon`) |
-| `audit:cache:clear` | Clear the viewer activity graph cache (`--entity=FQCN`) |
+| `audit:cache:clear` | Clear the viewer cache (`--entity=FQCN`) |
 | `audit:mcp` | Read-only MCP server over stdio for AI assistants (`--user=<identifier>`: reads as that user; without it, only entities with no `view` role). Needs `dh_auditor.mcp: true` and `damienharper/auditor-mcp` |
 
 MCP server (opt-in): `dh_auditor.mcp` takes `expose_ip` (false), `expose_username` (true), `expose_extra_data` (false),
