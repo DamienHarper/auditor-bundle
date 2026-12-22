@@ -30,8 +30,10 @@
         }
     }
 
-    var theme = readTheme();
-    if ('dark' === theme || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    // data-dh-auditor-theme="host" on the <script>: the page has a color scheme of its own (EasyAdmin), left alone
+    var hostTheme = !!document.currentScript && 'host' === document.currentScript.getAttribute('data-dh-auditor-theme');
+    var theme = hostTheme ? null : readTheme();
+    if (!hostTheme && ('dark' === theme || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches))) {
         root.classList.add('dark');
     }
 

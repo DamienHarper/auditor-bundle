@@ -50,6 +50,24 @@ final readonly class ViewerAccessListener
 
     private const array FORMATS = ['ndjson', 'json', 'csv'];
 
+    /**
+     * Defaults that "viewer.easyadmin_dashboard" adds to the routes of the viewer: not parameters of the page.
+     */
+    private const array EASYADMIN_DEFAULTS = ['routeCreatedByEasyAdmin', 'dashboardControllerFqcn'];
+
+    /**
+     * Routes of the viewer and of the export: the only names of ?routeName=… that are logged when the page is refused.
+     */
+    private const array ROUTES = [
+        'dh_auditor_compare_revisions', 'dh_auditor_export', 'dh_auditor_list_audits', 'dh_auditor_select_revisions',
+        'dh_auditor_show_entity_stream', 'dh_auditor_show_transaction_stream', 'dh_auditor_show_user_stream',
+    ];
+
+    /**
+     * Route parameters of the viewer.
+     */
+    private const array ROUTE_PARAMETERS = ['entity', 'id', 'hash'];
+
     private const string REQUEST_ATTRIBUTE = '_dh_auditor_access_log';
 
     public function __construct(
@@ -61,24 +79,31 @@ final readonly class ViewerAccessListener
 
     public function onRequest(RequestEvent $event): void
     {
-        if ($event->isMainRequest() && $this->isViewerController($event->getRequest()->attributes->get('_controller'))) {
-            $event->getRequest()->attributes->set(self::REQUEST_ATTRIBUTE, true);
+        $controller = $event->getRequest()->attributes->get('_controller');
+        if ($event->isMainRequest() && $this->isViewerController($controller)) {
+            $event->getRequest()->attributes->set(self::REQUEST_ATTRIBUTE, $controller);
         }
     }
 
     public function onResponse(ResponseEvent $event): void
     {
         $request = $event->getRequest();
-        if (!$this->logger instanceof LoggerInterface || !$event->isMainRequest() || true !== $request->attributes->get(self::REQUEST_ATTRIBUTE) || !$this->configuration->enabled) {
+        if (!$this->logger instanceof LoggerInterface || !$event->isMainRequest() || !$this->configuration->enabled) {
             return;
         }
 
+        $page = $this->page($request);
+        if (null === $page) {
+            return;
+        }
+
+        [$route, $routeParameters] = $page;
         [$query, $unknown] = $this->query($request);
         $token = $this->tokenStorage?->getToken();
 
         $this->logger->info('Audit viewer request: {route}', [
-            'route' => $request->attributes->get('_route'),
-            'route_params' => $request->attributes->get('_route_params', []),
+            'route' => $route,
+            'route_params' => $routeParameters,
             'query' => $query,
             'unknown_params' => $unknown,
             'status' => $event->getResponse()->getStatusCode(),
@@ -86,6 +111,41 @@ final readonly class ViewerAccessListener
             'impersonator' => $token instanceof SwitchUserToken ? $token->getOriginalToken()->getUserIdentifier() : null,
             'ip' => $this->clientIp(),
         ]);
+    }
+
+    /**
+     * The route and the route parameters of the page of the viewer that the request asks for, null for another page.
+     *
+     * For a URL of the backend with ?routeName=…, EasyAdmin checks the access_control rules of the named route, then
+     * replaces the controller, after the firewall: the page is the one of the named route, not the one of the URL.
+     *
+     * @return null|array{mixed, array<string, mixed>}
+     */
+    private function page(Request $request): ?array
+    {
+        $controller = $request->attributes->get('_controller');
+        $routedController = $request->attributes->get(self::REQUEST_ATTRIBUTE);
+        $routeName = $request->query->all()['routeName'] ?? null;
+        $isForwarded = $request->attributes->has('easyadmin_context') && \is_string($routeName);
+
+        if ($isForwarded && $this->isViewerController($controller) && $controller !== $routedController) {
+            return [$routeName, array_intersect_key($request->attributes->all(), array_flip(self::ROUTE_PARAMETERS))];
+        }
+
+        // the named route was refused: the controller is still the one of the URL
+        if ($isForwarded && \in_array($routeName, self::ROUTES, true)) {
+            return [$routeName, []];
+        }
+
+        // not a page of the viewer, or a URL of the viewer for which EasyAdmin ran another page
+        if (null === $routedController || $controller !== $routedController) {
+            return null;
+        }
+
+        /** @var array<string, mixed> $parameters */
+        $parameters = $request->attributes->get('_route_params', []);
+
+        return [$request->attributes->get('_route'), array_diff_key($parameters, array_flip(self::EASYADMIN_DEFAULTS))];
     }
 
     private function isViewerController(mixed $controller): bool

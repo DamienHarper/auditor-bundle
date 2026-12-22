@@ -15,7 +15,7 @@
     <server name="APP_ENV" value="test" force="true"/>
     <server name="SHELL_VERBOSITY" value="-1"/>
     <!--        <server name="SYMFONY_DEPRECATIONS_HELPER" value="weak"/>-->
-    <env name="BOOTSTRAP_CLEAR_CACHE_ENV" value="test,assertions"/>
+    <env name="BOOTSTRAP_CLEAR_CACHE_ENV" value="test,assertions,easyadmin"/>
   </php>
   <testsuites>
     <testsuite name="Auditor Bundle test suite">

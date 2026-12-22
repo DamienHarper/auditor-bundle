@@ -1,0 +1,76 @@
+{#- The viewer in an EasyAdmin dashboard (viewer.easyadmin_dashboard): same blocks as standalone_layout.html.twig, in the
+    blocks EasyAdmin gives to its custom pages. -#}
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{# the locale links of EasyAdmin lead to the home page of the dashboard, except on the pages of its CRUD controllers: here
+   they show the current page in the other language, when its URL has a locale #}
+{% set dh_auditor_locale_urls = {} %}
+{% for locale in app.current_route_parameters._locale is defined ? ea().dashboardLocales : [] %}
+    {% set easyadmin_url = ea_url(app.current_route_parameters).set('_locale', locale.locale).set('entityId', null).generateUrl() %}
+    {% set dh_auditor_locale_urls = dh_auditor_locale_urls|merge({
+        ('href="' ~ easyadmin_url|e ~ '"'): 'href="' ~ path(app.current_route, app.request.query.all|merge(app.current_route_parameters)|merge({_locale: locale.locale}))|e ~ '"',
+    }) %}
+{% endfor %}
+
+{% block page_title %}{% block title %}auditor{% endblock %}{% endblock %}
+
+{% block configured_stylesheets %}
+    {{ parent() }}
+    {% block stylesheets %}
+        {% guard function csp_nonce %}
+            <link rel="stylesheet" href="{{ asset('bundles/dhauditor/app.css') }}" nonce="{{ csp_nonce('style') }}">
+        {% else %}
+            <link rel="stylesheet" href="{{ asset('bundles/dhauditor/app.css') }}">
+        {% endguard %}
+    {% endblock %}
+{% endblock %}
+
+{% block configured_head_contents %}
+    {{ parent() }}
+    {# the color scheme is the one of EasyAdmin, not the one the viewer remembers #}
+    {% guard function csp_nonce %}
+        <script src="{{ asset('bundles/dhauditor/viewer.js') }}" data-dh-auditor-theme="host" nonce="{{ csp_nonce('script') }}"></script>
+    {% else %}
+        <script src="{{ asset('bundles/dhauditor/viewer.js') }}" data-dh-auditor-theme="host"></script>
+    {% endguard %}
+{% endblock %}
+
+{# EasyAdmin selects the menu item whose URL is the current one: the item of the viewer is the one of all its pages #}
+{% block main_menu_wrapper %}
+    {% set viewer_url = path('dh_auditor_list_audits') %}
+    {% set viewer_item = null %}
+    {% set viewer_menu = null %}
+    {% set has_selected_item = false %}
+    {% for item in ea().mainMenu.items %}
+        {% for candidate in [item]|merge(item.subItems) %}
+            {% set has_selected_item = has_selected_item or candidate.isSelected %}
+            {% if viewer_item is null and (candidate.linkUrl ?? '')|replace({(app.request.schemeAndHttpHost): ''}) == viewer_url %}
+                {% set viewer_item = candidate %}
+                {% set viewer_menu = item %}
+            {% endif %}
+        {% endfor %}
+    {% endfor %}
+    {% if viewer_item is not null and not has_selected_item %}
+        {% do viewer_item.setSelected(true) %}
+        {% do viewer_menu.setExpanded(viewer_menu.hasSubItems) %}
+    {% endif %}
+    {{ parent() }}
+{% endblock %}
+
+{% block responsive_header %}{{ parent()|replace(dh_auditor_locale_urls)|raw }}{% endblock %}
+
+{% block settings_dropdown_wrapper %}{{ parent()|replace(dh_auditor_locale_urls)|raw }}{% endblock %}
+
+{# each page of the viewer has its own heading #}
+{% block content_header_wrapper %}{% endblock %}
+
+{% block main %}
+    <div data-dh-auditor-easyadmin>
+        {% block dh_auditor_content %}{% endblock %}
+    </div>
+{% endblock %}
+
+{% block configured_body_contents %}
+    {{ parent() }}
+    {% block javascripts %}{% endblock %}
+{% endblock %}

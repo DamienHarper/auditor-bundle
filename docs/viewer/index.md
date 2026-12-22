@@ -393,7 +393,8 @@ overridden `layout.html.twig`):
 ## 🌙 Dark Mode
 
 The viewer includes a dark/light mode toggle button in the header. The dark values of the tokens apply under a `dark`
-class on an ancestor, set on `<html>` by `viewer.js`.
+class on an ancestor, set on `<html>` by `viewer.js`, or under the one of EasyAdmin (`ea-dark-scheme`). A layout with a
+color scheme of its own loads the script with `data-dh-auditor-theme="host"`: it then leaves the scheme alone.
 
 ### Behavior
 
@@ -407,8 +408,8 @@ The toggle works without page reload and persists across sessions.
 
 The viewer carries no inline script, event handler attribute nor `style` attribute: its behaviours (theme, sort of
 the entity list, filters submitted on change, technical mode, copy of the raw diffs, older actions loaded in place)
-live in `bundles/dhauditor/viewer.js`, loaded by `layout.html.twig`, and
-its styles in `bundles/dhauditor/app.css` and `bundles/dhauditor/preflight.css`. It therefore works under a strict policy such as
+live in `bundles/dhauditor/viewer.js`, loaded by `standalone_layout.html.twig` (`EasyAdmin/layout.html.twig` in an
+[EasyAdmin](easyadmin.md) dashboard), and its styles in `bundles/dhauditor/app.css` and `bundles/dhauditor/preflight.css`. It therefore works under a strict policy such as
 `script-src 'self'; style-src 'self'`, as long as the bundle assets are served from your origin
 (`bin/console assets:install`).
 
@@ -478,7 +479,8 @@ Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_para
 
 The context holds:
 
-- `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows);
+- `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows), also when
+  EasyAdmin runs it for another URL (`/admin?routeName=dh_auditor_export`);
 - `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
   replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
   `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited entity. A
@@ -624,7 +626,11 @@ templates/bundles/DHAuditorBundle/
 │   └── object_reference.html.twig    # An object named by a phrase
 ├── Component/
 │   └── History.html.twig             # <twig:DhAuditor:History> component
-└── layout.html.twig                  # Base layout
+├── EasyAdmin/
+│   ├── layout.html.twig              # The viewer in an EasyAdmin dashboard
+│   └── history_field.html.twig       # HistoryField
+├── standalone_layout.html.twig       # Layout of the bundle
+└── layout.html.twig                  # Layout of the pages: one of the two above, or yours
 ```
 
 > [!NOTE]
@@ -641,6 +647,8 @@ templates/bundles/DHAuditorBundle/
 > its `dh_auditor_content` block: the reset of the viewer applies under it.
 
 ### Custom Layout
+
+For an EasyAdmin dashboard, see [EasyAdmin](easyadmin.md): no template to write. For any other layout:
 
 ```twig
 {# templates/bundles/DHAuditorBundle/layout.html.twig #}

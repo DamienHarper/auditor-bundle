@@ -16,8 +16,9 @@
 
 @source "../../views";
 
-/* Dark mode: under a .dark class on an ancestor (set on <html> by the viewer), not the media query */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Dark mode: under a .dark class on an ancestor (set on <html> by the viewer), or the one of EasyAdmin, not the media
+   query */
+@custom-variant dark (&:where(.dark, .dark *, .ea-dark-scheme, .ea-dark-scheme *));
 
 /** Reset of the viewer content, after Preflight of Tailwind CSS: app.css leaves out Preflight, which would reset the
     whole page of the application, so a page without a reset of its own (no Tailwind, no Reboot…) would show the

@@ -448,6 +448,24 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertFalse(self::getContainer()->has(IntegrityStatuses::class));
     }
 
+    public function testTheEasyAdminDashboardOfTheViewerIsNullByDefault(): void
+    {
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer.yaml']);
+
+        $configuration = self::getContainer()->getParameter('dh_auditor.provider.doctrine.configuration');
+        $this->assertIsArray($configuration);
+        $this->assertIsArray($configuration['viewer']);
+        $this->assertNull($configuration['viewer']['easyadmin_dashboard']);
+    }
+
+    public function testTheEasyAdminDashboardOfTheViewerMustBeADashboardController(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The "viewer.easyadmin_dashboard" option of the doctrine provider must be the class of an EasyAdmin dashboard controller, "DH\AuditorBundle\Controller\ViewerController" given.');
+
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_easyadmin_not_a_dashboard.yaml']);
+    }
+
     public function testTheIntegrityOfTheViewerNeedsTheViewer(): void
     {
         $this->viewerAccessListenersOfAKernelBootedWith([]);

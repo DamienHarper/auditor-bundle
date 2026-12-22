@@ -18,6 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -79,6 +80,86 @@ final class ViewerAccessListenerTest extends TestCase
         $this->assertSame(403, $context['status']);
         $this->assertNull($context['user']);
         $this->assertNull($context['ip']);
+    }
+
+    public function testTheDefaultsOfTheEasyAdminDashboardAreNotRouteParameters(): void
+    {
+        $request = $this->request('/audit', self::VIEWER);
+        $request->attributes->set('_route_params', ['routeCreatedByEasyAdmin' => true, 'dashboardControllerFqcn' => 'App\Dashboard', '_locale' => 'fr']);
+
+        $this->handle($this->listener(null), $request);
+
+        $this->assertSame(['_locale' => 'fr'], $this->records[0][2]['route_params']);
+    }
+
+    /**
+     * @param null|array{mixed, array<string, mixed>} $page
+     * @param array<string, mixed>                    $query
+     */
+    #[DataProvider('provideThePageThatEasyAdminForwardsToIsLoggedCases')]
+    public function testThePageThatEasyAdminForwardsToIsLogged(?array $page, string $controller, ?string $target, array $query): void
+    {
+        $request = $this->request('/audit/App-Entity-User', $controller, $query);
+        $request->attributes->add(['_route' => 'route_of_the_url', '_route_params' => ['entity' => 'App-Entity-User'], 'entity' => 'App-Entity-User']);
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $listener = $this->listener(null);
+
+        $listener->onRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
+        $request->attributes->set('easyadmin_context', new \stdClass());
+        if (null !== $target) {
+            $request->attributes->add(['_controller' => $target, 'entity' => 'App-Entity-Post']);
+        }
+
+        $listener->onResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, new Response()));
+
+        $this->assertSame($page, [] === $this->records ? null : [$this->records[0][2]['route'], $this->records[0][2]['route_params']]);
+    }
+
+    /**
+     * @return iterable<string, array{null|array{mixed, array<string, mixed>}, string, null|string, array<string, mixed>}>
+     */
+    public static function provideThePageThatEasyAdminForwardsToIsLoggedCases(): iterable
+    {
+        $dashboard = 'App\Dashboard::index';
+        $export = ['routeName' => 'dh_auditor_export'];
+
+        yield 'from the dashboard' => [['dh_auditor_export', ['entity' => 'App-Entity-Post']], $dashboard, self::EXPORT, $export];
+
+        yield 'from the viewer' => [['dh_auditor_export', ['entity' => 'App-Entity-Post']], self::VIEWER, self::EXPORT, $export];
+
+        yield 'refused, from the dashboard' => [['dh_auditor_export', []], $dashboard, null, $export];
+
+        yield 'refused, from the viewer' => [['dh_auditor_export', []], self::VIEWER, null, $export];
+
+        yield 'unknown route, from the viewer' => [['route_of_the_url', ['entity' => 'App-Entity-User']], self::VIEWER, null, ['routeName' => 'john.doe@example.com']];
+
+        yield 'name that is not a string' => [['route_of_the_url', ['entity' => 'App-Entity-User']], self::VIEWER, null, ['routeName' => ['dh_auditor_export']]];
+
+        yield 'other page, from the dashboard' => [null, $dashboard, 'App\Report::index', ['routeName' => 'app_report']];
+
+        yield 'other page, from the viewer' => [null, self::VIEWER, 'App\Report::index', ['routeName' => 'app_report']];
+    }
+
+    public function testARouteNameOutsideEasyAdminIsIgnored(): void
+    {
+        $this->handle($this->listener(null), $this->request('/', 'App\Home::index', ['routeName' => 'dh_auditor_export']));
+
+        $this->assertSame([], $this->records);
+    }
+
+    public function testTheRoutesOfTheViewerAreKnown(): void
+    {
+        $routes = [];
+        foreach ([ViewerController::class, ExportController::class] as $controller) {
+            foreach (new \ReflectionClass($controller)->getMethods() as $method) {
+                foreach ($method->getAttributes(Route::class) as $attribute) {
+                    $routes[] = $attribute->newInstance()->name;
+                }
+            }
+        }
+
+        sort($routes);
+        $this->assertSame(new \ReflectionClassConstant(ViewerAccessListener::class, 'ROUTES')->getValue(), array_values(array_unique($routes)));
     }
 
     public function testTheImpersonatorIsLogged(): void

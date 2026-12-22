@@ -7,3 +7,8 @@ framework:
     session:
         handler_id: 'session.handler.native'
         storage_factory_id: session.storage.factory.mock_file
+
+# environment of the tests of the EasyAdmin integration (tests/EasyAdmin/)
+when@easyadmin:
+  framework:
+    form: true
