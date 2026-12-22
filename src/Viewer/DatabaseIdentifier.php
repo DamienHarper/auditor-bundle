@@ -8,6 +8,7 @@ use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 
 /**
  * Identifies the database the audit entries of an entity are read from, for the keys of the viewer cache: an
@@ -61,6 +62,8 @@ final readonly class DatabaseIdentifier
             $platform instanceof PostgreSQLPlatform => $connection->fetchNumeric("SELECT CURRENT_DATABASE(), ARRAY_TO_STRING(CURRENT_SCHEMAS(false), ',')"),
             // DBAL always answers "main"
             $platform instanceof SQLitePlatform => $connection->fetchOne("SELECT file FROM pragma_database_list WHERE name = 'main'"),
+            // the default schema of the login too
+            $platform instanceof SQLServerPlatform => $connection->fetchNumeric('SELECT DB_NAME(), SCHEMA_NAME()'),
             default => $connection->getDatabase(),
         };
     }

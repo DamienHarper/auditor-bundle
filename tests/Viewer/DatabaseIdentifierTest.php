@@ -15,6 +15,7 @@ use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MySQL84Platform;
 use Doctrine\DBAL\Platforms\PostgreSQL120Platform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Small;
@@ -66,9 +67,9 @@ final class DatabaseIdentifierTest extends TestCase
         $this->assertSame($expected(1), $read(-1), 'The first one keeps its own.');
 
         $this->assertTrue($cache->clearCache(self::ENTITY));
-        $this->assertSame(3, $cache->getActionCount(self::ENTITY, static fn (): int => 3), 'Cleared.');
+        $this->assertSame($expected(3), $read(3), 'Cleared.');
         $this->switchTo($connection, $second);
-        $this->assertSame(2, $cache->getActionCount(self::ENTITY, static fn (): int => -1), 'In the current database only.');
+        $this->assertSame($expected(4), $read(4), 'In every database: the console is not connected to that of a tenant.');
     }
 
     public function testTheParametersTellTheServersApart(): void
@@ -108,6 +109,8 @@ final class DatabaseIdentifierTest extends TestCase
 
         // DBAL names every SQLite database "main"
         yield 'SQLite, a file set at connection time' => [new SQLitePlatform(), 'one.db', 'two.db'];
+
+        yield 'SQL Server, default schema of the login' => [new SQLServerPlatform(), ['app', 'tenant_1'], ['app', 'tenant_2']];
 
         yield 'PostgreSQL, SET search_path' => [new PostgreSQL120Platform(), ['app', 'tenant_1,public'], ['app', 'tenant_2,public']];
     }
@@ -179,7 +182,7 @@ final class DatabaseIdentifierTest extends TestCase
         $connection->method('getParams')->willReturn($params);
         $connection->method('getDatabasePlatform')->willReturn($platform);
         $connection->method(match (true) {
-            $platform instanceof PostgreSQL120Platform => 'fetchNumeric',
+            \is_array($database) => 'fetchNumeric',
             $platform instanceof SQLitePlatform => 'fetchOne',
             default => 'getDatabase',
         })->willReturn($database);

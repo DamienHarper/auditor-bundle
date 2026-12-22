@@ -300,7 +300,7 @@ php bin/console audit:cache:clear --entity="App\Entity\User"
 ```
 
 For one entity, the command clears its graph, its number of actions, the filter lists of its entity stream and its
-filtered counts, in the current database, on any cache pool. Without `--entity`, it clears those of every database.
+filtered counts, and the authors of the histories it is part of, in every database and on any cache pool.
 
 > [!IMPORTANT]
 > Clearing all cache requires a cache pool that supports tags. If your cache pool doesn't support tags, you can only clear cache for specific entities.

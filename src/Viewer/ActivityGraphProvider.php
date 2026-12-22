@@ -8,6 +8,7 @@ use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\DateRangeFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Contracts\Cache\ItemInterface;
@@ -29,10 +30,10 @@ final readonly class ActivityGraphProvider
     private const string FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX = 'dh_auditor.filtered_actions.v1.';
 
     /**
-     * Generation of the filtered counts of an entity, part of their keys: clearCache() deletes it, which leaves the
-     * counts of the previous generation unread until they expire, on any pool.
+     * Generation of the cached values of an entity, part of their keys: clearCache() deletes it, which leaves the values
+     * of the previous generation unread until they expire, on any pool and for every database.
      */
-    private const string FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX = 'dh_auditor.filtered_actions_generation.v1.';
+    private const string GENERATION_KEY_PREFIX = 'dh_auditor.generation.v1.';
 
     public function __construct(
         public private(set) int $days,
@@ -92,10 +93,8 @@ final readonly class ActivityGraphProvider
     public function getFilteredActionCount(string $entity, array $filters, \Closure $count): int
     {
         ksort($filters);
-        // a generation belongs to one database, and so do the counts whose key holds it
-        $generation = $this->rememberPerDatabase(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX, $entity, [$entity], static fn (): string => bin2hex(random_bytes(8)), \is_string(...));
 
-        return $this->remember(self::FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity.'#'.$generation.'?'.http_build_query($filters)), $count, \is_int(...));
+        return $this->rememberPerDatabase(self::FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX, $entity.'?'.http_build_query($filters), [$entity], $count, \is_int(...));
     }
 
     /**
@@ -114,8 +113,9 @@ final readonly class ActivityGraphProvider
     }
 
     /**
-     * Same as remember(), one value per database: the key is made of the prefix, the subject and the databases the
-     * entries of the entities are read from. Whatever is computed from audit entries goes through it.
+     * Same as remember(), one value per database, cleared with any of the entities: the key is made of the prefix, the
+     * subject, the databases the entries of the entities are read from and their generations. Whatever is computed from
+     * audit entries goes through it.
      *
      * @template T
      *
@@ -154,13 +154,8 @@ final readonly class ActivityGraphProvider
         }
 
         $value = $compute();
-        $item->set($value);
         $item->expiresAfter($this->cacheTtl);
-        if ($item instanceof ItemInterface && $this->cache instanceof TagAwareAdapterInterface) {
-            $item->tag([self::CACHE_TAG]);
-        }
-
-        $this->cache->save($item);
+        $this->save($item, $value);
 
         return $value;
     }
@@ -168,9 +163,8 @@ final readonly class ActivityGraphProvider
     /**
      * Clear the cache of the viewer.
      *
-     * For one entity: its graph, its action count, its filter options and its filtered counts, for the current database.
-     * The authors of the histories (ObjectHistory::authors()) are only cleared with the whole cache (tag-aware pool),
-     * that of every database.
+     * For one entity: its graph, its action count, its filter options, its filtered counts and the authors of the
+     * histories it is part of, whatever the database they were read from.
      *
      * @param null|string $entity Clear cache for a specific entity, or all if null
      *
@@ -183,16 +177,7 @@ final readonly class ActivityGraphProvider
         }
 
         if (null !== $entity) {
-            return $this->cache->deleteItems(array_map(
-                fn (string $prefix): string => $this->getCacheKey($prefix, $entity, [$entity]),
-                [
-                    self::CACHE_KEY_PREFIX,
-                    self::ACTION_COUNT_CACHE_KEY_PREFIX,
-                    self::FILTER_OPTIONS_CACHE_KEY_PREFIX,
-                    // a new generation of filtered counts
-                    self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX,
-                ],
-            ));
+            return $this->cache->deleteItem(self::GENERATION_KEY_PREFIX.md5($entity));
         }
 
         if ($this->cache instanceof TagAwareAdapterInterface) {
@@ -216,9 +201,35 @@ final readonly class ActivityGraphProvider
      */
     private function getCacheKey(string $prefix, string $subject, array $entities): string
     {
-        $database = $this->databaseIdentifier instanceof DatabaseIdentifier ? '@'.$this->databaseIdentifier->identify($entities) : '';
+        return $prefix.md5(serialize([$subject, $this->databaseIdentifier?->identify($entities), array_map($this->generation(...), $entities)]));
+    }
 
-        return $prefix.md5($subject.$database);
+    /**
+     * Without lifetime: the values of an entity do not expire before their own.
+     */
+    private function generation(string $entity): string
+    {
+        \assert($this->cache instanceof CacheItemPoolInterface);
+
+        $item = $this->cache->getItem(self::GENERATION_KEY_PREFIX.md5($entity));
+        if ($item->isHit() && \is_string($item->get())) {
+            return $item->get();
+        }
+
+        $generation = bin2hex(random_bytes(8));
+        $this->save($item, $generation);
+
+        return $generation;
+    }
+
+    private function save(CacheItemInterface $item, mixed $value): void
+    {
+        $item->set($value);
+        if ($item instanceof ItemInterface && $this->cache instanceof TagAwareAdapterInterface) {
+            $item->tag([self::CACHE_TAG]);
+        }
+
+        $this->cache?->save($item);
     }
 
     /**

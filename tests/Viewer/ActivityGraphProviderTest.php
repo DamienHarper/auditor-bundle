@@ -67,42 +67,36 @@ final class ActivityGraphProviderTest extends WebTestCase
     }
 
     #[Test]
-    public function testUsesCacheWhenAvailableAndHit(): void
+    public function testReturnsCachedDataWhenAvailable(): void
     {
-        $normalizedData = [10, 20, 30, 40, 50, 60, 70];
-        $rawData = [1, 2, 3, 4, 5, 6, 7];
-        $dates = ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04', '2026-01-05', '2026-01-06', '2026-01-07'];
-        $cachedData = ['normalized' => $normalizedData, 'raw' => $rawData, 'dates' => $dates];
-
-        $cacheItem = $this->createStub(CacheItemInterface::class);
-        $cacheItem->method('isHit')->willReturn(true);
-        $cacheItem->method('get')->willReturn($cachedData);
-
-        $cache = $this->createMock(CacheItemPoolInterface::class);
-        $cache->expects($this->once())
-            ->method('getItem')
-            ->willReturn($cacheItem)
-        ;
-
-        $provider = new ActivityGraphProvider(7, 'bottom', true, 300, $cache);
+        $provider = new ActivityGraphProvider(7, 'bottom', true, 300, new ArrayAdapter());
         $reader = $this->createReader();
+        $data = $provider->getActivityDataWithRaw(Post::class, $reader);
 
-        $result = $provider->getActivityDataWithRaw(Post::class, $reader);
+        $entityManager = $this->provider->getAuditingServiceForEntity(Post::class)->getEntityManager();
+        $entityManager->persist(new Post()->setTitle('Another')->setBody('…')->setCreatedAt(new \DateTimeImmutable()));
+        $entityManager->flush();
 
-        $this->assertSame($cachedData, $result);
+        $this->assertSame($data, $provider->getActivityDataWithRaw(Post::class, $reader));
+        $this->assertSame(array_sum($data['raw']) + 1, array_sum(new ActivityGraphProvider(7, 'bottom', false, 300)->getActivityDataWithRaw(Post::class, $reader)['raw']));
     }
 
     #[Test]
     public function testStoresInCacheOnMiss(): void
     {
-        $cacheItem = $this->createMock(CacheItemInterface::class);
-        $cacheItem->method('isHit')->willReturn(false);
-        $cacheItem->expects($this->once())->method('set');
-        $cacheItem->expects($this->once())->method('expiresAfter')->with(300);
+        $value = $this->createMock(CacheItemInterface::class);
+        $value->method('isHit')->willReturn(false);
+        $value->expects($this->once())->method('set');
+        $value->expects($this->once())->method('expiresAfter')->with(300);
+
+        $generation = $this->createMock(CacheItemInterface::class);
+        $generation->method('isHit')->willReturn(false);
+        $generation->expects($this->once())->method('set');
+        $generation->expects($this->never())->method('expiresAfter');
 
         $cache = $this->createMock(CacheItemPoolInterface::class);
-        $cache->method('getItem')->willReturn($cacheItem);
-        $cache->expects($this->once())->method('save')->with($cacheItem);
+        $cache->method('getItem')->willReturnCallback(static fn (string $key): CacheItemInterface => str_starts_with($key, 'dh_auditor.generation.') ? $generation : $value);
+        $cache->expects($this->exactly(2))->method('save');
 
         $provider = new ActivityGraphProvider(7, 'bottom', true, 300, $cache);
         $reader = $this->createReader();
@@ -160,7 +154,7 @@ final class ActivityGraphProviderTest extends WebTestCase
     {
         $cache = $this->createMock(CacheItemPoolInterface::class);
         $cache->expects($this->once())
-            ->method('deleteItems')
+            ->method('deleteItem')
             ->willReturn(true)
         ;
 
@@ -170,25 +164,29 @@ final class ActivityGraphProviderTest extends WebTestCase
     }
 
     #[Test]
-    public function testClearCacheForEntityDeletesEveryValueOfTheEntity(): void
+    public function testClearCacheForEntityLeavesNoValueOfTheEntity(): void
     {
-        $cache = $this->createMock(CacheItemPoolInterface::class);
-        $cache->expects($this->once())
-            ->method('deleteItems')
-            ->willReturnCallback(function (array $keys): true {
-                $this->assertCount(4, $keys);
-                $this->assertStringStartsWith('dh_auditor.activity.', $keys[0]);
-                $this->assertStringStartsWith('dh_auditor.actions.', $keys[1]);
-                $this->assertStringStartsWith('dh_auditor.filter_options.', $keys[2]);
-                $this->assertStringStartsWith('dh_auditor.filtered_actions_generation.', $keys[3]);
+        $provider = new ActivityGraphProvider(7, 'bottom', true, 300, new ArrayAdapter());
+        $calls = 0;
+        $read = static function () use ($provider, &$calls): array {
+            $compute = static function () use (&$calls): int {
+                return ++$calls;
+            };
 
-                return true;
-            })
-        ;
+            return [
+                $provider->getActionCount('App\Entity\User', $compute),
+                $provider->getFilteredActionCount('App\Entity\User', ['type' => 'update'], $compute),
+                $provider->getFilterOptions('App\Entity\User', static fn (): array => [$compute()]),
+                $provider->rememberPerDatabase('authors.', 'App\Entity\Post#1', ['App\Entity\Post', 'App\Entity\User'], $compute),
+            ];
+        };
 
-        $provider = new ActivityGraphProvider(7, 'bottom', true, 300, $cache);
-
+        $this->assertSame([1, 2, [3], 4], $read());
+        $this->assertSame([1, 2, [3], 4], $read(), 'Read from the cache.');
         $this->assertTrue($provider->clearCache('App\Entity\User'));
+        $this->assertSame([5, 6, [7], 8], $read(), 'The authors of the histories it is attached to too.');
+        $this->assertTrue($provider->clearCache('App\Entity\Post'));
+        $this->assertSame([5, 6, [7], 9], $read());
     }
 
     #[Test]
