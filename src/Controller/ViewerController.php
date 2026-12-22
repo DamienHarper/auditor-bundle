@@ -715,9 +715,9 @@ final readonly class ViewerController
 
     /**
      * Number of actions of the entity stream, for its header: a pass over the matching audit entries (670 ms for
-     * 1,000,000 of them on MySQL), kept in the cache of the viewer. Without filters, the count of the home page is shared;
-     * with filters, it is cached only when every type, user and field asked for is one of the filter options and no
-     * period is set, so that free values do not fill the cache with keys.
+     * 1,000,000 of them on MySQL), kept in the cache of the viewer. Without filters, the count of the home page is
+     * shared; with filters, it is cached only when every type, user and field asked for is one of the filter options
+     * and no period is set, so that free values do not fill the cache with keys.
      *
      * @param array<string, mixed>                                                                                                  $filters
      * @param array{types: array<string>, users: array<array{id: string, name: string}>, hasAnonymous: bool, fields: array<string>} $filterOptions

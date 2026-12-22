@@ -1568,7 +1568,7 @@ class DHAuditorBundle extends AbstractBundle
     private function normalizeActivityGraphConfig(array $config, array $defaults): array
     {
         /** @var array<string, mixed> $configCache */
-        $configCache = $config['cache'] ?? [];
+        $configCache = \is_bool($config['cache'] ?? null) ? ['enabled' => $config['cache']] : ($config['cache'] ?? []);
 
         $days = $config['days'] ?? $defaults['days'];
         $ttl = $configCache['ttl'] ?? $defaults['cache']['ttl'];

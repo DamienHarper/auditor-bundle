@@ -15,6 +15,3 @@ parameters:
 
     ignoreErrors:
         - identifier: missingType.iterableValue
-        -
-            message: '~Cannot access offset .+ on mixed~'
-            path: src/DHAuditorBundle.php

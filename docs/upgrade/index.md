@@ -22,7 +22,8 @@ This section contains upgrade guides for major versions.
   the activity graph (see [Cache](../viewer/index.md#-cache)). It replaces `viewer.activity_graph.cache`, still read for
   the keys that `viewer.cache` leaves out. With the activity graph disabled, the counts and the filter lists are now
   cached too, 5 minutes by default, instead of being computed on every page load: set `viewer.cache: false` to keep them
-  live.
+  live. Do it too when the application switches databases (one per tenant) without a `read_scope`: the cache does not
+  tell them apart. A pool left under `activity_graph.cache` with the graph disabled is now used, so it must exist.
 
 ## ⬆️ Upgrading to 8.3
 

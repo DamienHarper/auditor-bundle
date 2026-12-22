@@ -1213,7 +1213,7 @@ final class ViewerControllerTest extends WebTestCase
 
         $url = '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment';
         $crawler = $this->client->request('GET', $url);
-        $this->assertStringContainsString($total.' actions', $crawler->filter('h1+p')->text(), 'The entity stream reads them.');
+        $this->assertStringStartsWith($total.' action', $crawler->filter('h1+p')->text(), 'The entity stream reads them.');
         $this->assertNotSame([], $cache->getFilterOptions(Comment::class, static fn (): array => []), 'And keeps its filter options.');
     }
 

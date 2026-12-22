@@ -78,6 +78,8 @@ final class ViewerCacheConfigurationTest extends KernelTestCase
 
         yield 'turned off at the former place' => [['enabled' => true, 'activity_graph' => ['enabled' => false, 'cache' => ['enabled' => false]]], array_replace($off, ['graph' => false])];
 
+        yield 'false at the former place' => [['enabled' => true, 'activity_graph' => ['enabled' => false, 'cache' => false]], array_replace($off, ['graph' => false])];
+
         yield 'both places: "viewer.cache" first, key by key' => [
             ['enabled' => true, 'cache' => ['ttl' => 3_600], 'activity_graph' => ['cache' => ['pool' => 'cache.system', 'ttl' => 60]]],
             array_replace($defaults, ['pool' => 'cache.system', 'ttl' => 3_600]),
@@ -125,8 +127,10 @@ final class ViewerCacheConfigurationTest extends KernelTestCase
     #[\Override]
     protected static function createKernel(array $options = []): KernelInterface
     {
+        /**
+         * @var TestKernel $kernel
+         */
         $kernel = parent::createKernel($options);
-        \assert($kernel instanceof TestKernel);
         $kernel->addTestBundle(DHAuditorBundle::class);
         $kernel->handleOptions($options);
 
@@ -136,10 +140,10 @@ final class ViewerCacheConfigurationTest extends KernelTestCase
     private function bootWith(mixed $viewer): void
     {
         self::$arguments = [];
-        $pass = new class(static function (array $arguments): void {
+        $pass = new readonly class(static function (array $arguments): void {
             self::$arguments = $arguments;
         }) implements CompilerPassInterface {
-            public function __construct(private readonly \Closure $capture) {}
+            public function __construct(private \Closure $capture) {}
 
             public function process(ContainerBuilder $container): void
             {

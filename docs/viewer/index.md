@@ -140,10 +140,10 @@ its most recent entries. Since a page starts at the cursor instead of an offset,
 (see [Large audit tables](#-large-audit-tables)).
 
 The header counts the actions the filters keep, and the filter lists (types, users, changed fields) are read from the
-audit table. Both are kept in the [cache](#-cache) of the viewer, the count of the
-whole stream shared with the audit index page: they may lag behind by up to the cache lifetime. A filtered count is
-cached only when its type, user and changed field are among the filter lists and no period is set, so that free values
-in the URL do not fill the cache. With the cache disabled, or with a `read_scope`, they are read on every page load (not when older actions load).
+audit table. Both are kept in the [cache](#-cache) of the viewer, the count of the whole stream shared with the audit
+index page: they may lag behind by up to the cache lifetime. A filtered count is cached only when its type, user and
+changed field are among the filter lists and no period is set, so that free values in the URL do not fill the cache.
+With the cache disabled, or with a `read_scope`, they are read on every page load (not when older actions load).
 
 > [!NOTE]
 > Up to 8.1, the entity stream had numbered pages (`?page=`). Links with `page` now open the most recent actions.
@@ -272,6 +272,10 @@ The cache does not depend on the activity graph: the counts are cached with the 
 With a `read_scope`, the graph and the counts only cover the actions the scope lets the reader see, and are never
 cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
 
+The keys of the cache name the entity, not its database. An application that switches databases (one per tenant) without
+a `read_scope` must give each of them its own pool or namespace, or turn the cache off: a tenant would otherwise read the
+counts and the user names of another.
+
 > [!NOTE]
 > Up to 8.3, these options were under `activity_graph.cache`, and nothing was cached with the graph disabled. They are
 > still read there, for each key that `viewer.cache` leaves out.
@@ -353,8 +357,9 @@ median of 5 requests; 8.1 against 8.2):
 
 - **Counting is what costs**: the number of actions in the header of the entity stream is a pass over the matching
   entries. It is [cached](#-cache), so that only the first visit in a cache lifetime pays it; "Show older actions"
-  never counts. The overview counts the actions of every entity, cached the same way. A filter on a large table makes that first count longer (here,
-  3.4 s for a type that keeps two thirds of the entries): a period (`date_from`, `date_to`) keeps it short.
+  never counts. The overview counts the actions of every entity, cached the same way. A filter on a large table makes
+  that first count longer (here, 3.4 s for a type that keeps two thirds of the entries): a period (`date_from`,
+  `date_to`) keeps it short.
 - **Any depth costs the same**: the stream is read by cursor, from the last action shown, never by offset.
 - **Details on demand**: the lists render the toggle of the technical details of each action, and `viewer.js` loads
   them from the server when they are opened, four at a time when "Expand all" opens them all (without JavaScript, the
