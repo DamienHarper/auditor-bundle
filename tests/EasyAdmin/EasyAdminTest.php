@@ -207,6 +207,12 @@ final class EasyAdminTest extends WebTestCase
         HistoryField::new()->setLimit(0);
     }
 
+    public function testTheHistoryFieldLeavesOutTheAttachedEntitiesOnDemand(): void
+    {
+        $this->assertTrue(HistoryField::new()->getAsDto()->getCustomOption(HistoryField::OPTION_ATTACHED));
+        $this->assertFalse(HistoryField::new()->showAttached(false)->getAsDto()->getCustomOption(HistoryField::OPTION_ATTACHED));
+    }
+
     public function testTheHistoryActionOpensTheHistoryOfTheEntity(): void
     {
         $crawler = $this->client->request('GET', '/admin/post');
