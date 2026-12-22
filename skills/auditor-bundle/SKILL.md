@@ -117,6 +117,7 @@ dh_auditor:
                     enabled: true
                     days: 30                        # 1..30
                     layout: 'bottom'                # 'bottom' or 'inline'
+                easyadmin_dashboard: ~              # EasyAdmin dashboard controller class that shows the viewer
                 access_log: false                   # log each viewer / export request (Monolog channel "auditor", info)
                 integrity: true                     # state of the chained tables, "Sealed" actions (nothing verified at page load)
             retention:                              # scheduled pruning, disabled unless schedule is set
@@ -232,6 +233,14 @@ sorted with `SortKey::of()`, rendered by the `element` block or their `__toStrin
 or a role), `after` (cursor), `cursorParameter` (default `dh_auditor_after`; give two components on one page their
 own). Dark values apply under a `dark` class on an ancestor; wrap it in a `<turbo-frame>` to load older actions in
 place.
+
+With EasyAdmin 5 (`easycorp/easyadmin-bundle`): `viewer.easyadmin_dashboard: App\Controller\Admin\DashboardController`
+shows the viewer pages in that dashboard (menu item:
+`MenuItem::linkToUrl('Audit log', 'fa fa-clock-rotate-left', $this->generateUrl('dh_auditor_list_audits'))`). In a CRUD
+controller, `yield DH\AuditorBundle\EasyAdmin\HistoryField::new()` shows the history on the detail page (`setLimit()`,
+`showAttached()`, `showDetails()`), and the autowirable `DH\AuditorBundle\EasyAdmin\HistoryActionFactory` creates the
+action opening it in the viewer (`$actions->add(Crud::PAGE_INDEX, $this->historyActionFactory->create())`). The viewer
+routes stay outside the paths of the dashboard unless the route import has a `prefix`: secure them too.
 
 Phrases and labels: field and entity labels come from the `dh_auditor_fields` translation domain, phrases from
 `dh_auditor_history` (ICU, `+intl-icu` files); customize them with `#[AsChangeDescriber]` services,

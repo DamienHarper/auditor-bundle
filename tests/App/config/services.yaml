@@ -14,3 +14,16 @@ services:
   logger:
     class: DH\AuditorBundle\Tests\App\Logger\MemoryLogger
     public: true
+
+when@easyadmin:
+  # TwigBundle leaves these services out when symfony/form is a development dependency only, as in this repository
+  imports:
+    - { resource: '../../../vendor/symfony/twig-bundle/Resources/config/form.php' }
+
+  services:
+    _defaults:
+      autowire: true
+      autoconfigure: true
+
+    DH\AuditorBundle\Tests\App\EasyAdmin\:
+      resource: '../EasyAdmin/'

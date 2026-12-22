@@ -8,6 +8,7 @@ use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\McpController;
 use DH\AuditorBundle\Controller\ViewerController;
+use EasyCorp\Bundle\EasyAdminBundle\Config\Option\EA;
 use Symfony\Component\Config\Loader\Loader;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\Routing\Loader\AttributeClassLoader;
@@ -42,7 +43,18 @@ final class RoutingLoader extends Loader
         if (Configuration::isViewerEnabledInConfig($this->configuration['viewer'])) {
             // Export routes must be added first so /audit/export takes priority over /audit/{entity}.
             $routeCollection->addCollection($this->attributeRouteControllerLoader->load(ExportController::class));
-            $routeCollection->addCollection($this->attributeRouteControllerLoader->load(ViewerController::class));
+            $viewerRoutes = $this->attributeRouteControllerLoader->load(ViewerController::class);
+            $dashboard = \is_array($this->configuration['viewer']) ? $this->configuration['viewer']['easyadmin_dashboard'] ?? null : null;
+            if (null !== $dashboard) {
+                // EasyAdmin creates the context of the dashboard (layout, menu, user) for the routes that carry these
+                // defaults, as it does for its own ones; layout.html.twig follows it. Not the export: it renders no page.
+                $viewerRoutes->addDefaults([
+                    EA::ROUTE_CREATED_BY_EASYADMIN => true,
+                    EA::DASHBOARD_CONTROLLER_FQCN => $dashboard,
+                ]);
+            }
+
+            $routeCollection->addCollection($viewerRoutes);
         }
 
         // The MCP endpoint has its own switch (dh_auditor.mcp.http) and checks the role of the client itself.

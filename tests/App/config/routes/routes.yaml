@@ -1,3 +1,8 @@
 dh_auditor:
     resource: "@DHAuditorBundle/Controller/"
     type: auditor
+
+when@easyadmin:
+    easyadmin:
+        resource: .
+        type: easyadmin.routes

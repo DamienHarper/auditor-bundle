@@ -1,0 +1,7 @@
+{#- HistoryField, on the detail page of an EasyAdmin CRUD controller. -#}
+{{ component('DhAuditor:History', {
+    subject: entity.instance,
+    limit: field.customOption('limit'),
+    attached: field.customOption('attached'),
+    details: field.customOption('details'),
+}) }}

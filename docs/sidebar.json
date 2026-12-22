@@ -95,6 +95,11 @@
   },
   {
     "type": "doc",
+    "id": "viewer/easyadmin",
+    "label": "EasyAdmin"
+  },
+  {
+    "type": "doc",
     "id": "mcp/index",
     "label": "MCP server"
   },

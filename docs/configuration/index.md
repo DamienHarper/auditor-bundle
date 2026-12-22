@@ -584,6 +584,7 @@ dh_auditor:
 | `access_log` | `bool` | `false` | Log each request of the viewer and of the export (`auditor` channel), see [Access Log](../viewer/index.md#access-log) |
 | `integrity` | `bool` | `true` | Show the integrity of the chained audit tables (badges, panel, sealed actions), see [Integrity](../viewer/index.md#-integrity) |
 | `cache` | `array\|bool` | on, 300 s | Cache of the action counts, the filter lists and the activity graph (`enabled`, `pool`, `ttl`), whether the graph is shown or not, see [Cache](../viewer/index.md#-cache) |
+| `easyadmin_dashboard` | `?string` | `~` | Class of the EasyAdmin dashboard controller that shows the viewer, see [EasyAdmin](../viewer/easyadmin.md) |
 | `activity_graph` | `array` | | Activity graph of the overview (`enabled`, `days`, `layout`), see [Activity Graph](../viewer/index.md#-activity-graph) |
 
 ### retention
