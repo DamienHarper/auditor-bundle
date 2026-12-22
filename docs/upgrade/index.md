@@ -12,8 +12,21 @@ This section contains upgrade guides for major versions.
 
 - ⬆️ [Upgrading to 8.0](v8.md) - From 7.x to 8.0
 - ⬆️ [Upgrading to 7.0](v7.md) - From 6.x to 7.0
+- ⬆️ Upgrading to 8.4 - From 8.3 to 8.4, below
 - ⬆️ Upgrading to 8.3 - From 8.2 to 8.3, below
 - ⬆️ Upgrading to 8.2 - From 8.1 to 8.2, below
+
+## ⬆️ Upgrading to 8.4
+
+No schema change. Run `assets:install`: `app.css` changed.
+
+- **Viewer cache**: `viewer.cache` (`enabled`, `pool`, `ttl`) sets the cache of the action counts, the filter lists and
+  the activity graph (see [Cache](../viewer/index.md#-cache)). It replaces `viewer.activity_graph.cache`, still read for
+  the keys that `viewer.cache` leaves out. With the activity graph disabled, the counts and the filter lists are now
+  cached too, 5 minutes by default, instead of being computed on every page load: set `viewer.cache: false` to keep them
+  live. Each database now has its own cached values: an application that switches databases (one per tenant) no longer
+  reads the counts and the user names of one in another, as it could with the activity graph on. A pool left under
+  `activity_graph.cache` with the graph disabled is now used, so it must exist.
 
 ## ⬆️ Upgrading to 8.3
 

@@ -83,7 +83,7 @@ marked as well).
   is read whole, whatever the number of its entries (a page reads 1,000 entries at most: past that, the largest
   actions tell only their most recent entries).
 - **What is audited**: the audited entities (their name from the `dh_auditor_fields` domain, key FQCN), their number of
-  actions (as their stream counts them, cached with the activity graph when its cache is on and no `read_scope` is
+  actions (as their stream counts them, [cached](#-cache) when the cache is on and no `read_scope` is
   set), their latest activity and, when enabled, their [activity graph](#-activity-graph). The list can be sorted by
   name, number of actions or latest activity (`?sort=name_asc`, `name_desc`, `count_desc`, `count_asc`,
   `activity_desc`, `activity_asc`).
@@ -140,11 +140,10 @@ its most recent entries. Since a page starts at the cursor instead of an offset,
 (see [Large audit tables](#-large-audit-tables)).
 
 The header counts the actions the filters keep, and the filter lists (types, users, changed fields) are read from the
-audit table. Both are cached with the activity graph (same lifetime and tag, see [Caching](#caching)), the count of the
-whole stream shared with the audit index page: they may lag behind by up to the cache lifetime. A filtered count is
-cached only when its type, user and changed field are among the filter lists and no period is set, so that free values
-in the URL do not fill the cache. Without the activity graph, with its cache disabled, or with a `read_scope`, they are
-read on every page load (not when older actions load).
+audit table. Both are kept in the [cache](#-cache) of the viewer, the count of the whole stream shared with the audit
+index page: they may lag behind by up to the cache lifetime. A filtered count is cached only when its type, user and
+changed field are among the filter lists and no period is set, so that free values in the URL do not fill the cache.
+With the cache disabled, or with a `read_scope`, they are read on every page load (not when older actions load).
 
 > [!NOTE]
 > Up to 8.1, the entity stream had numbered pages (`?page=`). Links with `page` now open the most recent actions.
@@ -225,11 +224,9 @@ dh_auditor:
                     enabled: true       # Show/hide the graph (default: true)
                     days: 30            # Number of days to display (default: 30, max: 30)
                     layout: 'bottom'    # Graph layout: 'bottom' or 'inline' (default: 'bottom')
-                    cache:
-                        enabled: true   # Enable caching (default: true)
-                        pool: 'cache.app'  # Cache pool service ID
-                        ttl: 300        # Cache TTL in seconds (default: 300)
 ```
+
+The graph is kept in the [cache](#-cache) of the viewer.
 
 ### Layout Options
 
@@ -238,46 +235,6 @@ dh_auditor:
 | `bottom` | Sparkline displayed below the entity info, full width (default)  |
 | `inline` | Compact sparkline displayed in the header row, next to the number of actions |
 
-### Caching
-
-The activity graph uses caching to improve performance on large audit tables. The number of actions shown for each
-entity on the audit index page is counted as the entity stream counts them, and cached with the graph (same lifetime
-and tag): a count may lag behind by up to the cache lifetime, as the graph does. The entity stream caches its header
-count and its filter lists the same way. Without the activity graph, or with its cache disabled, the actions are
-counted on every page load.
-
-With a `read_scope`, the graph and the number of actions count only the actions the scope lets the reader see, and are
-never cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
-
-> [!NOTE]
-> Caching requires `symfony/cache`:
-> ```bash
-> composer require symfony/cache
-> ```
-> If `symfony/cache` is not installed, the graph will still work but without caching.
-
-#### Cache with Tags
-
-If your cache pool supports tags (`TagAwareCacheInterface`), the bundle uses the tag `dh_auditor.activity` for efficient cache invalidation.
-
-### 🗑️ Clear Cache Command
-
-Clear the activity graph cache manually:
-
-```bash
-# Clear all activity graph cache
-php bin/console audit:cache:clear
-
-# Clear cache for a specific entity
-php bin/console audit:cache:clear --entity="App\Entity\User"
-```
-
-For one entity, the command clears its graph, its number of actions, the filter lists of its entity stream and its
-filtered counts, on any cache pool.
-
-> [!IMPORTANT]
-> Clearing all cache requires a cache pool that supports tags. If your cache pool doesn't support tags, you can only clear cache for specific entities.
-
 ### Display Behavior
 
 | State                            | Behavior                                         |
@@ -285,6 +242,70 @@ filtered counts, on any cache pool.
 | Graph disabled (`enabled: false`)| Activity graph section is completely hidden      |
 | Graph enabled, no data           | Placeholder with "No recent activity" message    |
 | Graph enabled, with data         | Bars are normalized (tallest bar = 100%)         |
+
+## 🗄️ Cache
+
+Counting the actions of a large audit table is slow. The viewer keeps in a cache pool:
+
+- the number of actions of each entity, shown on the audit index page and in the header of its stream;
+- the filter lists and the filtered counts of the entity stream;
+- the authors of the history of an object;
+- the [activity graph](#-activity-graph).
+
+These values may lag behind by up to the lifetime of the cache. The actions themselves are always read from the audit
+tables.
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                cache:                  # or `cache: false` to compute them on every page load
+                    enabled: true       # Enable caching (default: true)
+                    pool: 'cache.app'   # Cache pool service ID (default: 'cache.app')
+                    ttl: 300            # Lifetime in seconds (default: 300)
+```
+
+The cache does not depend on the activity graph: the counts are cached with the graph disabled too.
+
+With a `read_scope`, the graph and the counts only cover the actions the scope lets the reader see, and are never
+cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
+
+Each database has its own cached values, so an application that switches databases (one per tenant) can share the pool
+between them. The key holds the server, the file and the name of the connection parameters, and the current database
+(with the schemas of the `search_path` on PostgreSQL), which takes one short query per cached value. Only the database is
+told apart, not what a user may see in it: with row-level security, set a
+[`read_scope`](../configuration/index.md#root_resolver-entity_label_resolver-read_scope) or turn the cache off. Do it too
+when a DBAL middleware changes the server only, for databases that have the same name.
+
+> [!NOTE]
+> Up to 8.3, these options were under `activity_graph.cache`, and nothing was cached with the graph disabled. They are
+> still read there, for each key that `viewer.cache` leaves out.
+
+### Cache with Tags
+
+If your cache pool supports tags (`TagAwareCacheInterface`), the bundle uses the tag `dh_auditor.activity` for efficient cache invalidation.
+
+### 🗑️ Clear Cache Command
+
+Clear the cache of the viewer manually:
+
+```bash
+# Clear the whole cache
+php bin/console audit:cache:clear
+
+# Clear cache for a specific entity
+php bin/console audit:cache:clear --entity="App\Entity\User"
+```
+
+For one entity, the command clears its graph, its number of actions, the filter lists of its entity stream and its
+filtered counts, and the authors of the histories it is part of, on any cache pool and for every database that shares it
+(run it for each tenant when each has its own pool or namespace). The former values are no longer read, but stay in the
+pool until they expire (`cache:pool:prune` removes them from a pool that does not do it itself, such as a filesystem one).
+
+> [!IMPORTANT]
+> Clearing all cache requires a cache pool that supports tags. If your cache pool doesn't support tags, you can only clear cache for specific entities.
 
 ## 🔐 Integrity
 
@@ -340,9 +361,10 @@ median of 5 requests; 8.1 against 8.2):
 | HTML of the entity stream | 1,091 KB | 316 KB |
 
 - **Counting is what costs**: the number of actions in the header of the entity stream is a pass over the matching
-  entries. It is cached with the activity graph (see [Caching](#caching)), so that only the first visit in a cache
-  lifetime pays it; "Show older actions" never counts. A filter on a large table makes that first count longer (here,
-  3.4 s for a type that keeps two thirds of the entries): a period (`date_from`, `date_to`) keeps it short.
+  entries. It is [cached](#-cache), so that only the first visit in a cache lifetime pays it; "Show older actions"
+  never counts. The overview counts the actions of every entity, cached the same way. A filter on a large table makes
+  that first count longer (here, 3.4 s for a type that keeps two thirds of the entries): a period (`date_from`,
+  `date_to`) keeps it short.
 - **Any depth costs the same**: the stream is read by cursor, from the last action shown, never by offset.
 - **Details on demand**: the lists render the toggle of the technical details of each action, and `viewer.js` loads
   them from the server when they are opened, four at a time when "Expand all" opens them all (without JavaScript, the
@@ -351,6 +373,22 @@ median of 5 requests; 8.1 against 8.2):
   not with the length of the text: 0.3 ms for 200 words with one in ten changed (7.2 ms and 4.8 MB in 8.1), 9.6 ms for
   2,000 words, the limit. A text with more than 500 changed words, spaces and punctuation marks included, is shown as
   its old and new values.
+
+On tables of several million entries, the first load of the overview after the cache expires may take seconds or
+minutes: raise `viewer.cache.ttl` to make it rarer, and turn the activity graph off (or lower its `days`) if its queries
+are the slow ones:
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                cache:
+                    ttl: 3600
+                activity_graph:
+                    enabled: false
+```
 
 ## 🎨 Theme
 

@@ -65,7 +65,7 @@ final class ClearActivityCacheCommandTest extends TestCase
         $tester->execute([]);
 
         $this->assertSame(0, $tester->getStatusCode());
-        $this->assertStringContainsString('All activity graph cache cleared', $tester->getDisplay());
+        $this->assertStringContainsString('All viewer cache cleared', $tester->getDisplay());
     }
 
     #[Test]
@@ -73,7 +73,7 @@ final class ClearActivityCacheCommandTest extends TestCase
     {
         $cache = $this->createMock(CacheItemPoolInterface::class);
         $cache->expects($this->once())
-            ->method('deleteItems')
+            ->method('deleteItem')
             ->willReturn(true)
         ;
 
@@ -110,7 +110,7 @@ final class ClearActivityCacheCommandTest extends TestCase
     public function testShowsWarningWhenClearEntityFails(): void
     {
         $cache = $this->createStub(CacheItemPoolInterface::class);
-        $cache->method('deleteItems')->willReturn(false);
+        $cache->method('deleteItem')->willReturn(false);
 
         $provider = new ActivityGraphProvider(7, 'bottom', true, 300, $cache);
 

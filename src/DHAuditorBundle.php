@@ -87,6 +87,7 @@ use DH\AuditorBundle\User\ConsoleUserProvider;
 use DH\AuditorBundle\User\UserProvider;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
+use DH\AuditorBundle\Viewer\DatabaseIdentifier;
 use DH\AuditorBundle\Viewer\HistoryRows;
 use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use DH\AuditorBundle\Viewer\ObjectExistence;
@@ -671,32 +672,27 @@ class DHAuditorBundle extends AbstractBundle
             ;
         }
 
-        // Activity Graph Provider
-        $activityGraphProviderRef = null;
-        if (\is_array($config['viewer']) && ($config['viewer']['activity_graph']['enabled'] ?? false)) {
-            /** @var array{enabled: bool, days: int, layout: string, cache: array{enabled: bool, pool: string, ttl: int}} $activityGraphConfig */
-            $activityGraphConfig = $config['viewer']['activity_graph'];
-
-            $cachePoolRef = $activityGraphConfig['cache']['enabled']
-                ? new Reference($activityGraphConfig['cache']['pool'])
-                : null;
-
-            $services->set(ActivityGraphProvider::class)
-                ->args([
-                    $activityGraphConfig['days'],
-                    $activityGraphConfig['layout'],
-                    $activityGraphConfig['cache']['enabled'],
-                    $activityGraphConfig['cache']['ttl'],
-                    $cachePoolRef,
-                ])
-            ;
-
-            $activityGraphProviderRef = new Reference(ActivityGraphProvider::class);
-        }
+        // Activity Graph Provider: it also holds the cache of the viewer, so it is there with the graph disabled too
+        /** @var array{activity_graph: array{enabled: bool, days: int, layout: string}, cache: array{enabled: bool, pool: string, ttl: int}} $viewerConfig */
+        $viewerConfig = $config['viewer'];
+        $services->set(DatabaseIdentifier::class)
+            ->args([new Reference(DoctrineProvider::class)])
+        ;
+        $services->set(ActivityGraphProvider::class)
+            ->args([
+                $viewerConfig['activity_graph']['days'],
+                $viewerConfig['activity_graph']['layout'],
+                $viewerConfig['cache']['enabled'],
+                $viewerConfig['cache']['ttl'],
+                $viewerConfig['cache']['enabled'] ? new Reference($viewerConfig['cache']['pool']) : null,
+                $viewerConfig['activity_graph']['enabled'],
+                new Reference(DatabaseIdentifier::class),
+            ])
+        ;
 
         // Clear Activity Cache Command
         $services->set(ClearActivityCacheCommand::class)
-            ->args([$activityGraphProviderRef])
+            ->args([new Reference(ActivityGraphProvider::class)])
             ->tag('console.command', ['command' => 'audit:cache:clear'])
         ;
     }
@@ -916,6 +912,7 @@ class DHAuditorBundle extends AbstractBundle
             'integrity' => true,
             'easyadmin_dashboard' => null,
             'activity_graph' => $defaultActivityGraphOptions,
+            'cache' => $defaultActivityGraphOptions['cache'],
         ];
         if (\array_key_exists('viewer', $doctrine)) {
             if (\is_array($doctrine['viewer'])) {
@@ -952,6 +949,8 @@ class DHAuditorBundle extends AbstractBundle
                     $activityGraphInput,
                     $defaultActivityGraphOptions
                 );
+
+                $doctrine['viewer']['cache'] = $this->normalizeViewerCacheConfig($doctrine['viewer']['cache'] ?? null, $doctrine['viewer']['activity_graph']['cache']);
             } elseif (!\is_bool($doctrine['viewer'])) {
                 $doctrine['viewer'] = $defaultViewerOptions;
             } else {
@@ -1611,7 +1610,7 @@ class DHAuditorBundle extends AbstractBundle
     private function normalizeActivityGraphConfig(array $config, array $defaults): array
     {
         /** @var array<string, mixed> $configCache */
-        $configCache = $config['cache'] ?? [];
+        $configCache = \is_bool($config['cache'] ?? null) ? ['enabled' => $config['cache']] : ($config['cache'] ?? []);
 
         $days = $config['days'] ?? $defaults['days'];
         $ttl = $configCache['ttl'] ?? $defaults['cache']['ttl'];
@@ -1634,5 +1633,43 @@ class DHAuditorBundle extends AbstractBundle
                 'ttl' => max(0, is_numeric($ttl) ? (int) $ttl : $defaults['cache']['ttl']),
             ],
         ];
+    }
+
+    /**
+     * The "viewer.cache" option: the cache of the counts, filter lists and activity graph of the viewer; a boolean is
+     * "enabled" alone. A key left out is read from "viewer.activity_graph.cache", where these options were up to 8.3.
+     *
+     * @param array{enabled: bool, pool: string, ttl: int} $defaults
+     *
+     * @return array{enabled: bool, pool: string, ttl: int}
+     */
+    private function normalizeViewerCacheConfig(mixed $cache, array $defaults): array
+    {
+        $cache = \is_bool($cache) ? ['enabled' => $cache] : ($cache ?? []);
+        if (!\is_array($cache)) {
+            throw new \InvalidArgumentException(\sprintf('The "viewer.cache" option of the doctrine provider must be an array or a boolean, %s given.', get_debug_type($cache)));
+        }
+
+        $unknown = array_diff(array_keys($cache), array_keys($defaults));
+        if ([] !== $unknown) {
+            throw new \InvalidArgumentException(\sprintf('Unknown "viewer.cache" option of the doctrine provider: "%s" ("enabled", "pool" and "ttl" are supported).', implode('", "', $unknown)));
+        }
+
+        $enabled = $cache['enabled'] ?? $defaults['enabled'];
+        if (!\is_bool($enabled)) {
+            throw new \InvalidArgumentException(\sprintf('The "viewer.cache.enabled" option of the doctrine provider must be a boolean, %s given.', get_debug_type($enabled)));
+        }
+
+        $pool = $cache['pool'] ?? $defaults['pool'];
+        if (!\is_string($pool) || '' === $pool) {
+            throw new \InvalidArgumentException(\sprintf('The "viewer.cache.pool" option of the doctrine provider must be the ID of a cache pool, %s given.', \is_string($pool) ? 'an empty string' : get_debug_type($pool)));
+        }
+
+        $ttl = $cache['ttl'] ?? $defaults['ttl'];
+        if (!\is_int($ttl) || 0 > $ttl) {
+            throw new \InvalidArgumentException(\sprintf('The "viewer.cache.ttl" option of the doctrine provider must be a number of seconds (0 or more), %s given.', \is_int($ttl) ? $ttl : get_debug_type($ttl)));
+        }
+
+        return ['enabled' => $enabled, 'pool' => $pool, 'ttl' => $ttl];
     }
 }

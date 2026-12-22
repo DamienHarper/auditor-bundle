@@ -25,6 +25,7 @@ use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Small;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -1192,6 +1193,28 @@ final class ViewerControllerTest extends WebTestCase
         $this->assertCount(1, $crawler->filter('#filter-user option[value="new-user"]'), 'And the filter options.');
         $crawler = $this->client->request('GET', $url, ['user' => 'cached-user']);
         $this->assertStringContainsString('2 actions', $crawler->filter('h1+p')->text(), 'And the filtered counts.');
+    }
+
+    public function testTheCountsAreCachedWithoutTheActivityGraph(): void
+    {
+        $cache = new ActivityGraphProvider(7, 'bottom', true, 300, new ArrayAdapter(), false);
+        self::getContainer()->set(ActivityGraphProvider::class, $cache);
+        $this->login(['ROLE_1']);
+
+        $crawler = $this->client->request('GET', '/audit');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[data-audit-date]'), 'The graph is not shown.');
+        $this->assertNotContains('Activity', $crawler->filter('th')->each(static fn (Crawler $heading): string => $heading->text()));
+
+        $total = $this->createReader()->createQuery(Comment::class, ['page_size' => null])->countTransactions();
+        $this->seedAction(Comment::class, 'first', '2030-01-03 10:00:00', [1_001], 'new-user');
+        $uncounted = static fn (): int => -1;
+        $this->assertSame($total, $cache->getActionCount(Comment::class, $uncounted), 'The overview keeps its counts.');
+
+        $url = '/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Comment';
+        $crawler = $this->client->request('GET', $url);
+        $this->assertStringStartsWith($total.' action', $crawler->filter('h1+p')->text(), 'The entity stream reads them.');
+        $this->assertNotSame([], $cache->getFilterOptions(Comment::class, static fn (): array => []), 'And keeps its filter options.');
     }
 
     public function testEntityHistoryIsNotCachedUnderAReadScope(): void

@@ -14,11 +14,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'audit:cache:clear',
-    description: 'Clear the activity graph cache',
+    description: 'Clear the cache of the audit viewer',
     help: <<<'HELP'
-        The <info>%command.name%</info> command clears the activity graph cache.
+        The <info>%command.name%</info> command clears the cache of the audit viewer: its
+        activity graph, its action counts and its filter lists.
 
-        Clear all activity graph cache:
+        Clear the whole cache:
             <info>php %command.full_name%</info>
 
         Clear cache for a specific entity:
@@ -50,15 +51,15 @@ final class ClearActivityCacheCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         if (!$this->activityGraphProvider instanceof ActivityGraphProvider) {
-            $io->warning('Activity graph is not configured or disabled.');
+            $io->warning('The viewer cache is not configured.');
 
             return Command::SUCCESS;
         }
 
         if (!$this->activityGraphProvider->isCacheAvailable()) {
             $io->warning([
-                'Activity graph cache is not available.',
-                'Make sure symfony/cache is installed and cache is enabled in configuration.',
+                'The viewer cache is not available.',
+                'Make sure it is enabled in configuration ("viewer.cache").',
             ]);
 
             return Command::SUCCESS;
@@ -70,7 +71,7 @@ final class ClearActivityCacheCommand extends Command
         if ($this->activityGraphProvider->clearCache($entity)) {
             $message = null !== $entity
                 ? \sprintf('Cache cleared for entity: %s', $entity)
-                : 'All activity graph cache cleared.';
+                : 'All viewer cache cleared.';
             $io->success($message);
         } elseif (null === $entity) {
             $io->warning([
