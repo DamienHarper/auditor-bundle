@@ -35,6 +35,11 @@ final readonly class ActivityGraphProvider
      */
     private const string GENERATION_KEY_PREFIX = 'dh_auditor.generation.v1.';
 
+    /**
+     * Ten years.
+     */
+    private const int GENERATION_TTL = 315_360_000;
+
     public function __construct(
         public private(set) int $days,
         public private(set) string $layout,
@@ -177,7 +182,7 @@ final readonly class ActivityGraphProvider
         }
 
         if (null !== $entity) {
-            return $this->cache->deleteItem(self::GENERATION_KEY_PREFIX.md5($entity));
+            return $this->cache->deleteItem(self::generationKey($entity));
         }
 
         if ($this->cache instanceof TagAwareAdapterInterface) {
@@ -201,25 +206,44 @@ final readonly class ActivityGraphProvider
      */
     private function getCacheKey(string $prefix, string $subject, array $entities): string
     {
-        return $prefix.md5(serialize([$subject, $this->databaseIdentifier?->identify($entities), array_map($this->generation(...), $entities)]));
+        return $prefix.md5(serialize([$subject, $this->databaseIdentifier?->identify($entities), $this->generations($entities)]));
     }
 
     /**
-     * Without lifetime: the values of an entity do not expire before their own.
+     * Read in one go: a history has one per entity that can be attached to it.
+     *
+     * @param list<string> $entities
+     *
+     * @return list<string>
      */
-    private function generation(string $entity): string
+    private function generations(array $entities): array
     {
         \assert($this->cache instanceof CacheItemPoolInterface);
 
-        $item = $this->cache->getItem(self::GENERATION_KEY_PREFIX.md5($entity));
-        if ($item->isHit() && \is_string($item->get())) {
-            return $item->get();
+        $generations = [];
+
+        /** @var CacheItemInterface $item */
+        foreach ($this->cache->getItems(array_map(self::generationKey(...), $entities)) as $item) {
+            $generation = $item->isHit() ? $item->get() : null;
+            if (!\is_string($generation)) {
+                $generation = bin2hex(random_bytes(8));
+                // explicit, as a pool may have a default lifetime: the values of an entity expire on their own
+                $item->expiresAfter(self::GENERATION_TTL);
+                $this->save($item, $generation);
+            }
+
+            $generations[$item->getKey()] = $generation;
         }
 
-        $generation = bin2hex(random_bytes(8));
-        $this->save($item, $generation);
+        // a pool may give them in any order
+        ksort($generations);
 
-        return $generation;
+        return array_values($generations);
+    }
+
+    private static function generationKey(string $entity): string
+    {
+        return self::GENERATION_KEY_PREFIX.md5($entity);
     }
 
     private function save(CacheItemInterface $item, mixed $value): void

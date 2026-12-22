@@ -92,10 +92,13 @@ final class ActivityGraphProviderTest extends WebTestCase
         $generation = $this->createMock(CacheItemInterface::class);
         $generation->method('isHit')->willReturn(false);
         $generation->expects($this->once())->method('set');
-        $generation->expects($this->never())->method('expiresAfter');
+        $generation->method('getKey')->willReturn('dh_auditor.generation.v1.post');
+        // whatever the default lifetime of the pool
+        $generation->expects($this->once())->method('expiresAfter')->with($this->greaterThan(86_400 * 365));
 
         $cache = $this->createMock(CacheItemPoolInterface::class);
-        $cache->method('getItem')->willReturnCallback(static fn (string $key): CacheItemInterface => str_starts_with($key, 'dh_auditor.generation.') ? $generation : $value);
+        $cache->method('getItem')->willReturn($value);
+        $cache->expects($this->once())->method('getItems')->willReturn([$generation]);
         $cache->expects($this->exactly(2))->method('save');
 
         $provider = new ActivityGraphProvider(7, 'bottom', true, 300, $cache);
