@@ -87,6 +87,7 @@ use DH\AuditorBundle\User\ConsoleUserProvider;
 use DH\AuditorBundle\User\UserProvider;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
+use DH\AuditorBundle\Viewer\DatabaseIdentifier;
 use DH\AuditorBundle\Viewer\HistoryRows;
 use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use DH\AuditorBundle\Viewer\ObjectExistence;
@@ -674,6 +675,9 @@ class DHAuditorBundle extends AbstractBundle
         // Activity Graph Provider: it also holds the cache of the viewer, so it is there with the graph disabled too
         /** @var array{activity_graph: array{enabled: bool, days: int, layout: string}, cache: array{enabled: bool, pool: string, ttl: int}} $viewerConfig */
         $viewerConfig = $config['viewer'];
+        $services->set(DatabaseIdentifier::class)
+            ->args([new Reference(DoctrineProvider::class)])
+        ;
         $services->set(ActivityGraphProvider::class)
             ->args([
                 $viewerConfig['activity_graph']['days'],
@@ -682,6 +686,7 @@ class DHAuditorBundle extends AbstractBundle
                 $viewerConfig['cache']['ttl'],
                 $viewerConfig['cache']['enabled'] ? new Reference($viewerConfig['cache']['pool']) : null,
                 $viewerConfig['activity_graph']['enabled'],
+                new Reference(DatabaseIdentifier::class),
             ])
         ;
 

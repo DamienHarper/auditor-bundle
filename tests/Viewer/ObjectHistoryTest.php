@@ -7,6 +7,7 @@ namespace DH\AuditorBundle\Tests\Viewer;
 use DH\Auditor\History\ChangeExtractor;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use DH\Auditor\Provider\Doctrine\Service\StorageService;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Comment;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
@@ -15,8 +16,12 @@ use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
 use DH\Auditor\User\User;
 use DH\AuditorBundle\Tests\Fixtures\History\NoopReadScope;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
+use DH\AuditorBundle\Viewer\DatabaseIdentifier;
 use DH\AuditorBundle\Viewer\HistoryFilters;
 use DH\AuditorBundle\Viewer\ObjectHistory;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -76,6 +81,73 @@ final class ObjectHistoryTest extends TestCase
 
         $this->provider->getConfiguration()->setReadScope(new NoopReadScope());
         $this->assertSame(['alice', 'bob'], array_column($history->authors(Post::class, $postId, true)['users'], 'name'), 'A read scope depends on the reader: not cached.');
+    }
+
+    public function testTheAuthorsOfADatabaseAreNotReadInAnother(): void
+    {
+        $postId = $this->createCommentedPost();
+        $connection = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection();
+        $cache = new ActivityGraphProvider(7, 'bottom', true, 300, new ArrayAdapter(), true, new DatabaseIdentifier($this->provider));
+        $reader = new Reader($this->provider);
+        $history = new ObjectHistory($reader, $cache);
+        $this->assertSame(['alice'], array_column($history->authors(Post::class, $postId, true)['users'], 'name'));
+        $this->assertGreaterThan(0, array_sum($cache->getActivityDataWithRaw(Post::class, $reader)['raw']));
+
+        // the database of another tenant: the same object, changed by another user
+        $copy = sys_get_temp_dir().'/dh_auditor_'.bin2hex(random_bytes(8)).'.db';
+        $connection->executeStatement('VACUUM INTO ?', [$copy]);
+        $parameters = new \ReflectionProperty(Connection::class, 'params');
+        $original = $connection->getParams();
+
+        try {
+            $connection->close();
+            $parameters->setValue($connection, ['path' => $copy] + $original);
+            $connection->executeStatement("UPDATE post_audit SET blame = REPLACE(blame, 'alice', 'bob')");
+            $connection->executeStatement("UPDATE comment_audit SET blame = REPLACE(blame, 'alice', 'bob')");
+
+            $this->assertSame(['bob'], array_column($history->authors(Post::class, $postId, true)['users'], 'name'));
+            $connection->executeStatement('DELETE FROM post_audit');
+            $this->assertSame(0, array_sum($cache->getActivityDataWithRaw(Post::class, $reader)['raw']), 'Nor its activity graph.');
+        } finally {
+            $connection->close();
+            $parameters->setValue($connection, $original);
+            unlink($copy);
+        }
+    }
+
+    public function testTheDatabaseOfTheAttachedEntitiesCounts(): void
+    {
+        $postId = $this->createCommentedPost();
+        $connection = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection();
+        $copy = sys_get_temp_dir().'/dh_auditor_'.bin2hex(random_bytes(8)).'.db';
+        $connection->executeStatement('VACUUM INTO ?', [$copy]);
+
+        // the comments are audited in another database
+        $comments = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $copy]);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getConnection')->willReturn($comments);
+        $this->provider->registerStorageService(new StorageService('comments', $entityManager));
+        $services = $this->provider->getStorageServices();
+        $this->provider->getConfiguration()->setStorageMapper(static fn (string $entity): StorageService => Comment::class === $entity ? $services['comments'] : array_values($services)[0]);
+
+        $cache = new ActivityGraphProvider(7, 'bottom', true, 300, new ArrayAdapter(), true, new DatabaseIdentifier($this->provider));
+        $history = new ObjectHistory(new Reader($this->provider), $cache);
+
+        try {
+            $this->assertSame(['alice'], array_column($history->authors(Post::class, $postId, true)['users'], 'name'));
+
+            // it alone is switched
+            $comments->executeStatement("UPDATE comment_audit SET blame = REPLACE(blame, 'alice', 'bob'), blame_id = '8'");
+            $comments->executeStatement('VACUUM INTO ?', [$copy.'2']);
+            $comments->close();
+            new \ReflectionProperty(Connection::class, 'params')->setValue($comments, ['driver' => 'pdo_sqlite', 'path' => $copy.'2']);
+
+            $this->assertSame(['alice', 'bob'], array_column($history->authors(Post::class, $postId, true)['users'], 'name'));
+            $this->assertSame(['alice'], array_column($history->authors(Post::class, $postId, false)['users'], 'name'));
+        } finally {
+            $comments->close();
+            array_map(unlink(...), array_filter([$copy, $copy.'2'], is_file(...)));
+        }
     }
 
     public function testAnonymousAuthors(): void

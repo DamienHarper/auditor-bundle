@@ -272,9 +272,12 @@ The cache does not depend on the activity graph: the counts are cached with the 
 With a `read_scope`, the graph and the counts only cover the actions the scope lets the reader see, and are never
 cached: the scope depends on the reader (a tenant, for instance), so they are computed on every page load.
 
-The keys of the cache name the entity, not its database. An application that switches databases (one per tenant) without
-a `read_scope` must give each of them its own pool or namespace, or turn the cache off: a tenant would otherwise read the
-counts and the user names of another.
+Each database has its own cached values, so an application that switches databases (one per tenant) can share the pool
+between them. The key holds the server, the file and the name of the connection parameters, and the current database
+(with the schemas of the `search_path` on PostgreSQL), which takes one short query per cached value. Only the database is
+told apart, not what a user may see in it: with row-level security, set a
+[`read_scope`](../configuration/index.md#root_resolver-entity_label_resolver-read_scope) or turn the cache off. Do it too
+when a DBAL middleware changes the server only, for databases that have the same name.
 
 > [!NOTE]
 > Up to 8.3, these options were under `activity_graph.cache`, and nothing was cached with the graph disabled. They are
@@ -297,7 +300,7 @@ php bin/console audit:cache:clear --entity="App\Entity\User"
 ```
 
 For one entity, the command clears its graph, its number of actions, the filter lists of its entity stream and its
-filtered counts, on any cache pool.
+filtered counts, in the current database, on any cache pool. Without `--entity`, it clears those of every database.
 
 > [!IMPORTANT]
 > Clearing all cache requires a cache pool that supports tags. If your cache pool doesn't support tags, you can only clear cache for specific entities.

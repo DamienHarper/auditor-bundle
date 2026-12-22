@@ -6,6 +6,7 @@ namespace DH\AuditorBundle\Tests\DependencyInjection;
 
 use DH\AuditorBundle\DHAuditorBundle;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
+use DH\AuditorBundle\Viewer\DatabaseIdentifier;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -41,7 +42,9 @@ final class ViewerCacheConfigurationTest extends KernelTestCase
     {
         $this->bootWith($viewer);
 
-        [, , $enabled, $ttl, $pool, $graph] = self::$arguments;
+        [, , $enabled, $ttl, $pool, $graph, $databaseIdentifier] = self::$arguments;
+        $this->assertInstanceOf(Reference::class, $databaseIdentifier);
+        $this->assertSame(DatabaseIdentifier::class, (string) $databaseIdentifier, 'Each database has its own cached values.');
         $this->assertSame($expected, [
             'enabled' => $enabled,
             'pool' => $pool instanceof Reference ? (string) $pool : $pool,

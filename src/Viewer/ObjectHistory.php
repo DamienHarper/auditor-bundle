@@ -123,7 +123,7 @@ final readonly class ObjectHistory
 
         // a read scope depends on the reader (a tenant…): its authors are not shared through the cache
         return $this->cache instanceof ActivityGraphProvider && null === $configuration->getReadScope()
-            ? $this->cache->remember('dh_auditor.authors.'.md5($class.'#'.$id.'#'.($attached ? '1' : '0')), $compute, \is_array(...))
+            ? $this->cache->rememberPerDatabase('dh_auditor.authors.', $class.'#'.$id.'#'.($attached ? '1' : '0'), $this->entities($class, $attached), $compute, \is_array(...))
             : $compute();
     }
 
@@ -148,18 +148,7 @@ final readonly class ObjectHistory
      */
     public function tables(string $class, bool $attached): array
     {
-        /** @var Configuration $configuration */
-        $configuration = $this->reader->getProvider()->getConfiguration();
-        $tables = [$this->reader->getEntityAuditTableName($class)];
-        if ($attached) {
-            foreach (array_keys($configuration->getEntities()) as $entity) {
-                if ($configuration->hasRoots((string) $entity) && $this->reader->getProvider()->hasAuditTable((string) $entity)) {
-                    $tables[] = $this->reader->getEntityAuditTableName((string) $entity);
-                }
-            }
-        }
-
-        return array_values(array_unique($tables));
+        return array_values(array_unique(array_map($this->reader->getEntityAuditTableName(...), $this->entities($class, $attached))));
     }
 
     /**
@@ -171,5 +160,26 @@ final readonly class ObjectHistory
         $configuration = $this->reader->getProvider()->getConfiguration();
 
         return $configuration->hasRoots();
+    }
+
+    /**
+     * Entities whose entries are read by the history: the one of the object, then those that can be attached to it.
+     *
+     * @return list<string>
+     */
+    private function entities(string $class, bool $attached): array
+    {
+        $entities = [$class];
+        if ($attached) {
+            /** @var Configuration $configuration */
+            $configuration = $this->reader->getProvider()->getConfiguration();
+            foreach (array_keys($configuration->getEntities()) as $entity) {
+                if ($configuration->hasRoots((string) $entity) && $this->reader->getProvider()->hasAuditTable((string) $entity)) {
+                    $entities[] = (string) $entity;
+                }
+            }
+        }
+
+        return $entities;
     }
 }

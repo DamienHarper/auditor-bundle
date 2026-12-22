@@ -41,6 +41,7 @@ final readonly class ActivityGraphProvider
         private int $cacheTtl,
         private ?CacheItemPoolInterface $cache = null,
         public private(set) bool $enabled = true,
+        private ?DatabaseIdentifier $databaseIdentifier = null,
     ) {}
 
     /**
@@ -67,33 +68,7 @@ final readonly class ActivityGraphProvider
             return $this->computeActivityData($entity, $reader);
         }
 
-        $cacheKey = $this->getCacheKey($entity);
-
-        // Try to get from cache
-        if ($this->cacheEnabled && $this->cache instanceof CacheItemPoolInterface) {
-            $item = $this->cache->getItem($cacheKey);
-            if ($item->isHit()) {
-                return $item->get();    // @phpstan-ignore-line
-            }
-        }
-
-        // Compute the data
-        $data = $this->computeActivityData($entity, $reader);
-
-        // Store in cache
-        if ($this->cacheEnabled && $this->cache instanceof CacheItemPoolInterface) {
-            $item = $this->cache->getItem($cacheKey);
-            $item->set($data);
-            $item->expiresAfter($this->cacheTtl);
-
-            if ($item instanceof ItemInterface && $this->cache instanceof TagAwareAdapterInterface) {
-                $item->tag([self::CACHE_TAG]);
-            }
-
-            $this->cache->save($item);
-        }
-
-        return $data;
+        return $this->rememberPerDatabase(self::CACHE_KEY_PREFIX, $entity, [$entity], fn (): array => $this->computeActivityData($entity, $reader));
     }
 
     /**
@@ -104,7 +79,7 @@ final readonly class ActivityGraphProvider
      */
     public function getActionCount(string $entity, \Closure $count): int
     {
-        return $this->remember(self::ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity), $count, \is_int(...));
+        return $this->rememberPerDatabase(self::ACTION_COUNT_CACHE_KEY_PREFIX, $entity, [$entity], $count, \is_int(...));
     }
 
     /**
@@ -117,7 +92,8 @@ final readonly class ActivityGraphProvider
     public function getFilteredActionCount(string $entity, array $filters, \Closure $count): int
     {
         ksort($filters);
-        $generation = $this->remember(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX.md5($entity), static fn (): string => bin2hex(random_bytes(8)), \is_string(...));
+        // a generation belongs to one database, and so do the counts whose key holds it
+        $generation = $this->rememberPerDatabase(self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX, $entity, [$entity], static fn (): string => bin2hex(random_bytes(8)), \is_string(...));
 
         return $this->remember(self::FILTERED_ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity.'#'.$generation.'?'.http_build_query($filters)), $count, \is_int(...));
     }
@@ -134,7 +110,25 @@ final readonly class ActivityGraphProvider
      */
     public function getFilterOptions(string $entity, \Closure $compute): array
     {
-        return $this->remember(self::FILTER_OPTIONS_CACHE_KEY_PREFIX.md5($entity), $compute, \is_array(...));
+        return $this->rememberPerDatabase(self::FILTER_OPTIONS_CACHE_KEY_PREFIX, $entity, [$entity], $compute, \is_array(...));
+    }
+
+    /**
+     * Same as remember(), one value per database: the key is made of the prefix, the subject and the databases the
+     * entries of the entities are read from. Whatever is computed from audit entries goes through it.
+     *
+     * @template T
+     *
+     * @param list<string>               $entities
+     * @param \Closure(): T              $compute
+     * @param null|\Closure(mixed): bool $valid
+     *
+     * @return T
+     */
+    public function rememberPerDatabase(string $prefix, string $subject, array $entities, \Closure $compute, ?\Closure $valid = null): mixed
+    {
+        // the database is not asked for its name when nothing is cached
+        return $this->isCacheAvailable() ? $this->remember($this->getCacheKey($prefix, $subject, $entities), $compute, $valid) : $compute();
     }
 
     /**
@@ -174,8 +168,9 @@ final readonly class ActivityGraphProvider
     /**
      * Clear the cache of the viewer.
      *
-     * For one entity: its graph, its action count, its filter options and its filtered counts. The authors of the histories
-     * (ObjectHistory::authors()) are only cleared with the whole cache (tag-aware pool).
+     * For one entity: its graph, its action count, its filter options and its filtered counts, for the current database.
+     * The authors of the histories (ObjectHistory::authors()) are only cleared with the whole cache (tag-aware pool),
+     * that of every database.
      *
      * @param null|string $entity Clear cache for a specific entity, or all if null
      *
@@ -188,13 +183,16 @@ final readonly class ActivityGraphProvider
         }
 
         if (null !== $entity) {
-            return $this->cache->deleteItems([
-                $this->getCacheKey($entity),
-                self::ACTION_COUNT_CACHE_KEY_PREFIX.md5($entity),
-                self::FILTER_OPTIONS_CACHE_KEY_PREFIX.md5($entity),
-                // a new generation of filtered counts
-                self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX.md5($entity),
-            ]);
+            return $this->cache->deleteItems(array_map(
+                fn (string $prefix): string => $this->getCacheKey($prefix, $entity, [$entity]),
+                [
+                    self::CACHE_KEY_PREFIX,
+                    self::ACTION_COUNT_CACHE_KEY_PREFIX,
+                    self::FILTER_OPTIONS_CACHE_KEY_PREFIX,
+                    // a new generation of filtered counts
+                    self::FILTERED_ACTION_COUNT_GENERATION_KEY_PREFIX,
+                ],
+            ));
         }
 
         if ($this->cache instanceof TagAwareAdapterInterface) {
@@ -214,11 +212,13 @@ final readonly class ActivityGraphProvider
     }
 
     /**
-     * Get the cache key for an entity.
+     * @param list<string> $entities
      */
-    private function getCacheKey(string $entity): string
+    private function getCacheKey(string $prefix, string $subject, array $entities): string
     {
-        return self::CACHE_KEY_PREFIX.md5($entity);
+        $database = $this->databaseIdentifier instanceof DatabaseIdentifier ? '@'.$this->databaseIdentifier->identify($entities) : '';
+
+        return $prefix.md5($subject.$database);
     }
 
     /**
