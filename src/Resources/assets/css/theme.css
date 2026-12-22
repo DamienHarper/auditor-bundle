@@ -5,7 +5,8 @@
  * viewer.css imports this file, so the precompiled app.css already contains them. An application may override any
  * --dh-* variable to blend the viewer into its own theme (for instance --dh-primary: var(--primary)).
  *
- * Dark values apply under the .dark class, set on <html> by the viewer.
+ * Dark values apply under the .dark class, set on <html> by the viewer, or under the one of EasyAdmin
+ * (.ea-dark-scheme, on <body>).
  */
 
 @theme inline {
@@ -78,9 +79,12 @@
         --dh-update-foreground: #1d4ed8;
         --dh-delete: #ffe4e6;
         --dh-delete-foreground: #be123c;
+        /* Height of the header the sub-header of a page sticks under */
+        --dh-header-height: 4rem;
     }
 
-    .dark {
+    .dark,
+    .ea-dark-scheme {
         --dh-background: #0a0a0a;
         --dh-foreground: #fafafa;
         --dh-card: #171717;
@@ -111,5 +115,13 @@
         --dh-update-foreground: #93c5fd;
         --dh-delete: rgb(159 18 57 / 35%);
         --dh-delete-foreground: #fda4af;
+        /* computed again from the brand color: .ea-dark-scheme is on the body, below :root */
+        --dh-ring: color-mix(in oklab, var(--dh-brand) 50%, transparent);
+    }
+
+    /* The viewer in an EasyAdmin dashboard: the background of its content, no sticky header */
+    [data-dh-auditor-easyadmin] {
+        --dh-background: var(--body-bg);
+        --dh-header-height: 0px;
     }
 }

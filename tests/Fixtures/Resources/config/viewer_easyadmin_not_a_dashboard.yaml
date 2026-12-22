@@ -1,0 +1,6 @@
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                easyadmin_dashboard: DH\AuditorBundle\Controller\ViewerController

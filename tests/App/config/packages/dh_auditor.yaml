@@ -56,3 +56,13 @@ dh_auditor:
 
             # Invokable service (callable) that maps audit events to storage services
             storage_mapper: ~
+
+# environment of the tests of the EasyAdmin integration (tests/EasyAdmin/): the viewer in a dashboard
+when@easyadmin:
+    dh_auditor:
+        providers:
+            doctrine:
+                viewer:
+                    enabled: true
+                    access_log: true
+                    easyadmin_dashboard: DH\AuditorBundle\Tests\App\EasyAdmin\DashboardController

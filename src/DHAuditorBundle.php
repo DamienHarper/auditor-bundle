@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorBundle;
 
+use Composer\InstalledVersions;
 use Cron\CronExpression;
 use DH\Auditor\Attribute\AuditRoot;
 use DH\Auditor\Auditor;
@@ -51,6 +52,7 @@ use DH\AuditorBundle\DependencyInjection\Compiler\RegisterChangeDescribersCompil
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDoctrineListenersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProvidersCompilerPass;
+use DH\AuditorBundle\EasyAdmin\HistoryActionFactory;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
 use DH\AuditorBundle\Event\ViewerAccessListener;
 use DH\AuditorBundle\Event\ViewerEventSubscriber;
@@ -90,6 +92,8 @@ use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use DH\AuditorBundle\Viewer\ObjectExistence;
 use DH\AuditorBundle\Viewer\ObjectHistory;
 use DH\AuditorBundle\Viewer\Overview;
+use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
+use EasyCorp\Bundle\EasyAdminBundle\Contracts\Controller\DashboardControllerInterface;
 use Http\Discovery\Psr17Factory as DiscoveryPsr17Factory;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface;
@@ -820,6 +824,13 @@ class DHAuditorBundle extends AbstractBundle
             ;
         }
 
+        // EasyAdmin action opening the history of an entity in the viewer: only with easycorp/easyadmin-bundle
+        if (class_exists(Action::class)) {
+            $services->set(HistoryActionFactory::class)
+                ->args([new Reference(AuditViewerUrlGenerator::class), new Reference(ViewableEntityExtension::class), new Reference(DoctrineProvider::class)])
+            ;
+        }
+
         // Twig extension (uses #[AsTwigFunction] attribute)
         $services->set(DiffExtension::class)
             ->autoconfigure()
@@ -903,6 +914,7 @@ class DHAuditorBundle extends AbstractBundle
             'page_size' => Reader::PAGE_SIZE,
             'access_log' => false,
             'integrity' => true,
+            'easyadmin_dashboard' => null,
             'activity_graph' => $defaultActivityGraphOptions,
         ];
         if (\array_key_exists('viewer', $doctrine)) {
@@ -930,6 +942,8 @@ class DHAuditorBundle extends AbstractBundle
                 if (!\is_bool($doctrine['viewer']['integrity'])) {
                     throw new \InvalidArgumentException(\sprintf('The "viewer.integrity" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['integrity'])));
                 }
+
+                $doctrine['viewer']['easyadmin_dashboard'] = $this->normalizeEasyAdminDashboard($doctrine['viewer']['easyadmin_dashboard'] ?? null);
 
                 // Normalize activity_graph options
                 /** @var array<string, mixed> $activityGraphInput */
@@ -979,6 +993,29 @@ class DHAuditorBundle extends AbstractBundle
         $v['doctrine'] = $doctrine;
 
         return $v;
+    }
+
+    /**
+     * "viewer.easyadmin_dashboard": the class of the EasyAdmin dashboard that shows the viewer, null for its own layout.
+     *
+     * @return null|class-string<DashboardControllerInterface>
+     */
+    private function normalizeEasyAdminDashboard(mixed $dashboard): ?string
+    {
+        if (null === $dashboard) {
+            return null;
+        }
+
+        // the classes named here exist in EasyAdmin 4 too, but not the templates of the viewer
+        if (!interface_exists(DashboardControllerInterface::class) || 1 === preg_match('/^[0-4]\./', (string) InstalledVersions::getVersion('easycorp/easyadmin-bundle'))) {
+            throw new \LogicException('The "viewer.easyadmin_dashboard" option of the doctrine provider needs EasyAdmin 5: run "composer require easycorp/easyadmin-bundle".');
+        }
+
+        if (!\is_string($dashboard) || !is_a($dashboard, DashboardControllerInterface::class, true)) {
+            throw new \InvalidArgumentException(\sprintf('The "viewer.easyadmin_dashboard" option of the doctrine provider must be the class of an EasyAdmin dashboard controller, %s given.', \is_string($dashboard) ? '"'.$dashboard.'"' : get_debug_type($dashboard)));
+        }
+
+        return $dashboard;
     }
 
     /**

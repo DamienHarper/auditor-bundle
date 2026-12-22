@@ -4,6 +4,7 @@ declare(strict_types=1);
 use DAMA\DoctrineTestBundle\DAMADoctrineTestBundle;
 use DH\AuditorBundle\DHAuditorBundle;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
+use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
@@ -22,4 +23,6 @@ return [
     TwigComponentBundle::class => ['all' => true],
     // environment of the tests of AuditAssertionsTrait (tests/Test/)
     DAMADoctrineTestBundle::class => ['assertions' => true],
+    // environment of the tests of the EasyAdmin integration (tests/EasyAdmin/)
+    EasyAdminBundle::class => ['easyadmin' => true],
 ];
