@@ -41,16 +41,20 @@ final readonly class DatabaseIdentifier
     }
 
     /**
-     * @return array{array<string, mixed>, mixed}
+     * @return list<mixed>
      */
     private function describe(Connection $connection): array
     {
         $parameters = $connection->getParams();
         // a primary / replica connection holds those of its servers apart
-        $parameters = array_intersect_key($parameters['primary'] ?? $parameters, array_flip(self::PARAMETERS));
+        $primary = $parameters['primary'] ?? null;
+        $parameters = \is_array($primary) ? $primary : $parameters;
 
         // the parameters do not tell everything: a wrapper, a middleware or a statement may have switched since
-        return [$parameters, $this->currentDatabase($connection)];
+        return [
+            array_map(static fn (string $name): mixed => $parameters[$name] ?? null, self::PARAMETERS),
+            $this->currentDatabase($connection),
+        ];
     }
 
     private function currentDatabase(Connection $connection): mixed
