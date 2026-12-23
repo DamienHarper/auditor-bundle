@@ -2,6 +2,8 @@ name: Check the docs
 
 # Builds the documentation site with the docs/ folder of the pull request and checks its links (reusable workflow of
 # auditor-docs). The built site is attached to the run (artifact "site").
+# The workflow is pinned to a commit, updated by hand (auditor-docs has no tags for Dependabot to follow); the site it
+# builds is always the one of the default branch of auditor-docs.
 on:
   pull_request:
     paths:
@@ -12,6 +14,6 @@ permissions:
 
 jobs:
   docs:
-    uses: DamienHarper/auditor-docs/.github/workflows/check.yml@master
+    uses: DamienHarper/auditor-docs/.github/workflows/check.yml@60b179b989c471bfdf47a06948442ee5cde4e42e # master, 2026-12-12
     with:
       package: auditor-bundle

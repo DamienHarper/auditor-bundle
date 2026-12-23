@@ -11,18 +11,36 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Actions are pinned to a commit SHA, with the version in a comment: Dependabot updates both. A compromised release is
+    # usually found within days. GitHub raises no alert for an action pinned to a SHA, so a security fix comes with these
+    # updates too: when one is announced, update the pin by hand without waiting.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    ignore:
+      # Reusable workflow of an untagged repository: every commit there would open a pull request here.
+      - dependency-name: "DamienHarper/auditor-docs*"
 
   # Maintain dependencies for yarn/npm
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
 
   # Maintain dependencies for Composer
   - package-ecosystem: "composer"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "damienharper/*"
     ignore:
       # PHPUnit major upgrades are coordinated across auditor, auditor-doctrine-provider
       # and auditor-bundle (the bundle reuses the provider's test traits), so they are done by hand.
