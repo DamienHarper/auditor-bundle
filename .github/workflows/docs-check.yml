@@ -14,6 +14,6 @@ permissions:
 
 jobs:
   docs:
-    uses: DamienHarper/auditor-docs/.github/workflows/check.yml@60b179b989c471bfdf47a06948442ee5cde4e42e # master, 2026-12-12
+    uses: DamienHarper/auditor-docs/.github/workflows/check.yml@908b41944930f5cd49a504683d4bb4eab75179d1 # master, 2026-12-23
     with:
       package: auditor-bundle
