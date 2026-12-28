@@ -1666,6 +1666,9 @@ final class ViewerControllerTest extends WebTestCase
 
         $crawler = $this->client->click($rows->filter('a')->first()->link());
         $this->assertSame('What julie did', $crawler->filter('h1')->text(), 'The page of the user, not of the agent.');
+
+        $crawler = $this->client->request('GET', \sprintf('%s/%d/revisions', self::POST_URL, $postId));
+        $this->assertStringContainsString('via agent · support · rename_post', $crawler->filter('body')->text());
     }
 
     public function testEntriesShowTheirImpersonator(): void

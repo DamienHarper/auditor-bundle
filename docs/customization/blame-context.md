@@ -93,8 +93,8 @@ configure: the bundle decorates the toolbox of each agent declared under `ai.age
 
 - The viewer tells « Agent “support” (for julie) changed the status… », and the `agent` origin filters these actions.
 - The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
-- A change made later by a message that a tool dispatched is not attributed to the agent: it blames the user, in the
-  `messenger` context of the worker.
+- A change made later by a message that a tool dispatched is not attributed to the agent: with the
+  [Messenger middleware](#-messenger), it blames the user, in the `messenger` context of the worker.
 - An agent that runs in a worker blames the user who dispatched the message, with the
   [Messenger middleware](#-messenger).
 - A toolbox you build yourself is not known to the bundle. Declare it as a service tagged `ai.toolbox`, with the name of
