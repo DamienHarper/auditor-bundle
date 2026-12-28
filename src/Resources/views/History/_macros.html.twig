@@ -45,7 +45,7 @@
     {%- if via is not null %}
         <span class="dh:inline-flex dh:h-5 dh:items-center dh:rounded-full dh:border dh:border-dashed dh:border-dh-border dh:px-2 dh:text-[11px] dh:text-dh-muted-foreground"
               {% if via.data is defined and via.data is not empty %}title="{{ via.data|json_encode }}"{% endif %}>
-            {{- 'audit.entry.via'|trans(domain='auditor') }} {{ via.type }}{% if via.label is defined and via.label is not empty %} · {{ via.label }}{% endif -%}
+            {{- 'audit.entry.via'|trans(domain='auditor') }} {{ via.type }}{% if via.label is defined and via.label is not empty %} · {{ via.label }}{% endif %}{% if item.agent and via.data.tool is defined %} · {{ via.data.tool }}{% endif -%}
         </span>
     {%- endif -%}
     {%- set impersonator = item.impersonator -%}

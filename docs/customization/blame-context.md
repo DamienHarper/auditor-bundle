@@ -1,10 +1,10 @@
 ---
-description: Record how a change was made (an import, a console command, a Messenger message) in audit entries with BlameContextStack and the Messenger middleware.
+description: Record how a change was made (an import, a console command, a Messenger message, a tool of an AI agent) in audit entries with BlameContextStack and the Messenger middleware.
 ---
 
 # Blame Context
 
-> **Record how a change was made: an import, a console command, a Messenger message…**
+> **Record how a change was made: an import, a console command, a Messenger message, an AI agent…**
 
 A blame context is written in the `via` key of the `blame` JSON of every audit entry, next to the user, and the
 viewer shows it as a badge after the author (`via import · Import batch #42`). See the core
@@ -71,6 +71,58 @@ framework:
   stamped user is blamed instead of the worker command.
 
 Messages handled synchronously are not affected: they keep the context and the user of the code that dispatched them.
+
+## 🤖 AI agents
+
+With [Symfony AI](https://symfony.com/doc/current/ai/index.html), the tools of an agent run in an `agent` context: a
+change made by a tool is attributed to the agent, and the person it acts for stays the blamed user. Nothing to
+configure: the bundle decorates the toolbox of each agent declared under `ai.agent`.
+
+```json
+{
+  "username": "julie",
+  "via": { "type": "agent", "label": "support", "data": { "tool": "refund_order", "call": "call_8f2", "run": "0197…" } }
+}
+```
+
+| Key | Holds |
+|---|---|
+| `label` | Name of the agent (its key under `ai.agent`) |
+| `data.tool`, `data.call` | Name of the tool, and identifier of the call given by the model |
+| `data.run` | Identifier of the conversation (`MessageBag::getId()`), the same for all the changes it led to, those of the subagents included. Not written with `symfony/ai-agent` 1.0.0-BETA1, nor for a call that a later request executes once approved |
+
+- The viewer tells « Agent “support” (for julie) changed the status… », and the `agent` origin filters these actions.
+- The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
+- An agent that runs in a worker blames the user who dispatched the message, with the
+  [Messenger middleware](#-messenger).
+- A toolbox you build yourself is not known to the bundle. Declare it as a service tagged `ai.toolbox`, with the name of
+  its agent:
+
+```yaml
+# config/services.yaml
+services:
+    app.support_toolbox:
+        class: Symfony\AI\Agent\Toolbox\Toolbox
+        # …
+        tags:
+            - { name: ai.toolbox, name: support }
+```
+
+**Agents outside of your application** (Claude, ChatGPT, an IDE…) reach it through your own MCP server or API. Push the
+context where the call comes in, with the name of the client your authentication tells:
+
+```php
+use DH\Auditor\Blame\BlameContext;
+
+#[McpTool(name: 'refund_order')]
+public function refund(string $orderId): string
+{
+    return $this->blameContextStack->run(
+        BlameContext::agent($this->client->getName(), tool: 'refund_order'),
+        fn (): string => $this->refunds->refund($orderId),
+    );
+}
+```
 
 ## 📖 Reading it back
 

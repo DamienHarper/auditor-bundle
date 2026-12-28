@@ -139,11 +139,13 @@ audit:
       http: 'Veeb'
       console: 'Käsurida'
       messenger: 'Messenger'
+      agent: 'Tehisagent'
       system: 'Süsteem'
     origin_help:
       http: 'Veebipäring Symfony tulemüüri all (sisse logitud või mitte)'
       console: 'Konsoolikäsk'
       messenger: 'Messengeri sõnumi käsitleja'
+      agent: 'Tehisintellekti agendi kutsutud tööriist, toimingu kasutaja jaoks'
       system: 'Pole tulemüüri, käsku ega sõnumit: skript, ajastatud töö, päring väljaspool tulemüüri…'
   action:
     title: 'Toiming %date%'

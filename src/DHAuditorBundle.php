@@ -41,12 +41,14 @@ use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Doctrine\Service\AuditingService;
 use DH\Auditor\Provider\Doctrine\Service\StorageService;
 use DH\Auditor\Provider\ProviderInterface;
+use DH\AuditorBundle\Agent\AgentRunTracker;
 use DH\AuditorBundle\Attribute\AsChangeDescriber;
 use DH\AuditorBundle\Command\ClearActivityCacheCommand;
 use DH\AuditorBundle\Command\McpServerCommand;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\McpController;
 use DH\AuditorBundle\Controller\ViewerController;
+use DH\AuditorBundle\DependencyInjection\Compiler\AttributeAgentToolsCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\DoctrineMiddlewareCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterChangeDescribersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversCompilerPass;
@@ -99,6 +101,8 @@ use Http\Discovery\Psr17Factory as DiscoveryPsr17Factory;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallsRequested;
+use Symfony\AI\Agent\Toolbox\ToolboxInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -183,6 +187,11 @@ class DHAuditorBundle extends AbstractBundle
             $definition->addTag(RegisterChangeDescribersCompilerPass::TAG, ['entity' => $attribute->entity, 'field' => $attribute->field]);
         });
         $container->addCompilerPass(new RegisterChangeDescribersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+
+        // the changes made by the tools of the Symfony AI agents are attributed to them
+        if (interface_exists(ToolboxInterface::class)) {
+            $container->addCompilerPass(new AttributeAgentToolsCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+        }
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -757,6 +766,14 @@ class DHAuditorBundle extends AbstractBundle
                 ->args([new Reference(Configuration::class)])
             ;
             $services->alias('dh_auditor.messenger.blame_context_middleware', BlameContextMiddleware::class);
+        }
+
+        // run of the tool calls of the Symfony AI agents (see AttributeAgentToolsCompilerPass); 1.0.0-BETA1 has no such event
+        if (class_exists(ToolCallsRequested::class)) {
+            $services->set(AgentRunTracker::class)
+                ->args([new Reference(BlameContextStack::class)])
+                ->tag('kernel.event_listener', ['event' => ToolCallsRequested::class, 'priority' => AgentRunTracker::PRIORITY])
+            ;
         }
 
         // Twig extension (uses #[AsTwigFilter] attribute)
