@@ -94,6 +94,8 @@ $entityManager->flush();          // one "update" entry: title, old and new valu
 
 The entries record the logged-in user and the client IP; a console command is recorded under its name.
 
+No entry? The [Auditor panel of the profiler](../troubleshooting.md) tells why, and so does `bin/console audit:doctor`.
+
 ## 🔍 6. Read the history
 
 Open `/audit`: the overview lists the audited entities, each action links to its details and to the history of the

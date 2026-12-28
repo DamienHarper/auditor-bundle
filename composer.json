@@ -22,7 +22,7 @@
     "php": "^8.4",
     "ext-intl": "*",
     "damienharper/auditor": "^5.3",
-    "damienharper/auditor-doctrine-provider": "^2.3",
+    "damienharper/auditor-doctrine-provider": "^2.4",
     "doctrine/doctrine-bundle": "^3.0",
     "doctrine/dbal": "^4.0",
     "doctrine/orm": "^3.2",
@@ -71,6 +71,7 @@
     "symfony/ux-twig-component": "^3.8",
     "symfony/validator": "^8.1",
     "symfony/var-dumper": "^8.1",
+    "symfony/web-profiler-bundle": "^7.4 || ^8.1",
     "symfonycasts/tailwind-bundle": "^1.0"
   },
   "scripts": {

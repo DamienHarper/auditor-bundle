@@ -75,6 +75,11 @@
         "type": "doc",
         "id": "testing",
         "label": "Testing"
+      },
+      {
+        "type": "doc",
+        "id": "troubleshooting",
+        "label": "Troubleshooting"
       }
     ]
   },

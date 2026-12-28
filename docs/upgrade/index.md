@@ -19,8 +19,11 @@ This section contains upgrade guides for major versions.
 
 ## ⬆️ Upgrading to 8.5
 
-No schema change. Run `assets:install`: `app.css` changed.
+No schema change. Run `assets:install`: `app.css` changed. 8.5 needs `damienharper/auditor-doctrine-provider` 2.4.
 
+- **Diagnosis**: `audit:doctor` checks the setup and explains why an entity or a field is not audited, and an **Auditor**
+  panel of the Symfony profiler tells what became of each change of a request (see
+  [Troubleshooting](../troubleshooting.md)). In debug mode only, with nothing to configure.
 - **EasyAdmin**: with EasyAdmin 5.12 or later, `HistoryField` shows the actions in the Timeline component of EasyAdmin
   (see [Timeline](../viewer/easyadmin.md#timeline)). An override of `History/_row.html.twig` no longer applies to the
   field: override `EasyAdmin/_timeline.html.twig`, or keep the rows with
