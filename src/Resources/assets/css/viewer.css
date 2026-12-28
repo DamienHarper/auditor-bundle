@@ -26,11 +26,12 @@
     page of the viewer ([data-dh-auditor-viewer]) or the <twig:DhAuditor:History> component
     ([data-dh-auditor-history]), with no specificity (:where), so that any class wins over them. What the application
     renders in an element of the component ([data-dh-auditor-element]) is left out, though it inherits the colors and
-    the line height of the component, and the font stays the one of the page. **/
+    the line height of the component, and the font stays the one of the page. So is the Timeline component of EasyAdmin
+    ([data-dh-auditor-timeline]), which has its own styles, but not the technical details it holds. **/
 @layer base {
-    :where([data-dh-auditor-viewer], [data-dh-auditor-viewer] *, [data-dh-auditor-history], [data-dh-auditor-history] *):not(:where([data-dh-auditor-element] *)),
-    :where([data-dh-auditor-viewer], [data-dh-auditor-viewer] *, [data-dh-auditor-history], [data-dh-auditor-history] *):not(:where([data-dh-auditor-element] *))::before,
-    :where([data-dh-auditor-viewer], [data-dh-auditor-viewer] *, [data-dh-auditor-history], [data-dh-auditor-history] *):not(:where([data-dh-auditor-element] *))::after {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-viewer] *, [data-dh-auditor-history], [data-dh-auditor-history] *):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))),
+    :where([data-dh-auditor-viewer], [data-dh-auditor-viewer] *, [data-dh-auditor-history], [data-dh-auditor-history] *):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::before,
+    :where([data-dh-auditor-viewer], [data-dh-auditor-viewer] *, [data-dh-auditor-history], [data-dh-auditor-history] *):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::after {
         box-sizing: border-box;
         margin: 0;
         padding: 0;
@@ -41,54 +42,54 @@
         line-height: 1.5;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(h1, h2, h3, h4, h5, h6):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(h1, h2, h3, h4, h5, h6):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         font-size: inherit;
         font-weight: inherit;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(a):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(a):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         color: inherit;
         text-decoration: inherit;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(b, strong):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(b, strong):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         font-weight: bolder;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(code, kbd, samp, pre):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(code, kbd, samp, pre):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         font-family: var(--dh-font-mono);
         font-size: 1em;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(small):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(small):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         font-size: 80%;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(table):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(table):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         text-indent: 0;
         border-color: inherit;
         border-collapse: collapse;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(ol, ul, menu):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(ol, ul, menu):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         list-style: none;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(summary):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(summary):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         display: list-item;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(img, svg, video, canvas):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(img, svg, video, canvas):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         display: block;
         vertical-align: middle;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(img, video):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(img, video):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         max-width: 100%;
         height: auto;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(button, input, select, optgroup, textarea):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(button, input, select, optgroup, textarea):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         font: inherit;
         font-feature-settings: inherit;
         font-variation-settings: inherit;
@@ -99,70 +100,70 @@
         opacity: 1;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(button, input:where([type='button'], [type='reset'], [type='submit'])):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(button, input:where([type='button'], [type='reset'], [type='submit'])):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         appearance: button;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where([hidden]:not([hidden='until-found'])):not(:where([data-dh-auditor-element] *)) {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where([hidden]:not([hidden='until-found'])):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))) {
         display: none !important;
     }
 
     /* The date field of the filters: one rule per prefixed pseudo-element, which another engine would not know and
        for which it would drop the whole rule */
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-date-and-time-value {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-date-and-time-value {
         min-height: 1lh;
         text-align: inherit;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit {
         display: inline-flex;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-fields-wrapper {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-fields-wrapper {
         padding: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-year-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-year-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-month-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-month-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-day-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-day-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-hour-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-hour-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-minute-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-minute-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-second-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-second-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-millisecond-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-millisecond-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-datetime-edit-meridiem-field {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-datetime-edit-meridiem-field {
         padding-block: 0;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *))::-webkit-calendar-picker-indicator {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *)))::-webkit-calendar-picker-indicator {
         line-height: 1;
     }
 
-    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *)):-moz-ui-invalid {
+    :where([data-dh-auditor-viewer], [data-dh-auditor-history]) :where(input):not(:where([data-dh-auditor-element] *, [data-dh-auditor-timeline], [data-dh-auditor-timeline] *:not([data-dh-auditor-details], [data-dh-auditor-details] *))):-moz-ui-invalid {
         box-shadow: none;
     }
 }

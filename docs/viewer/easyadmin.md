@@ -91,6 +91,31 @@ The field only shows on the detail page, which you enable with
 an empty history; hide the field altogether with `setPermission()`. It does not need the viewer: when it is disabled,
 the history has no link to it.
 
+### Timeline
+
+With EasyAdmin 5.12 or later, the actions are items of its
+[Timeline component](https://symfony.com/bundles/EasyAdminBundle/current/components.html#timeline), so that the history
+looks like the rest of your backend:
+
+| Timeline item | Action                                                                                                     |
+|---------------|------------------------------------------------------------------------------------------------------------|
+| Title         | The author and the phrase of the action                                                                    |
+| Time          | The date of the action                                                                                     |
+| Marker        | The kind of change: green for a creation, red for a deletion, gray for a snapshot, blue for the others     |
+| Content       | Badges (origin, context, impersonator, *Sealed*), then the technical details, or the link to the action    |
+
+Older versions of EasyAdmin show the rows of the viewer. To keep these rows with a recent version:
+
+```php
+yield HistoryField::new()->setCustomOption(HistoryField::OPTION_TIMELINE, false);
+```
+
+The *Sealed* badge marks the actions covered by the last seal of their audit tables, when
+[integrity](../maintenance/integrity.md) is on and the viewer shows it (see [Integrity](index.md#-integrity)).
+
+To change the timeline, override `EasyAdmin/_timeline.html.twig` under `templates/bundles/DHAuditorBundle/`
+(`History/_row.html.twig` only applies without it).
+
 ## 🔗 The History Action
 
 `HistoryActionFactory` creates the action that opens the history of an entity in the viewer:

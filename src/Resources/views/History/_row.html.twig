@@ -16,20 +16,7 @@
     </span>
     <div class="dh:min-w-0 dh:flex-1">
         <p class="dh:text-sm dh:leading-relaxed dh:[&_a]:relative dh:[&_a]:z-10{{ (show_author ?? true) ? '' : ' dh:first-letter:uppercase' }}">
-            {% if show_author ?? true -%}
-                {% set user_url = item.userId is same as(null) ? null : dh_auditor_user_url(item.userId) %}
-                {%- if user_url -%}
-                    <a href="{{ user_url }}" class="dh:font-semibold dh:hover:underline">{{ item|dh_auditor_author }}</a>
-                {%- else -%}
-                    <span class="dh:font-semibold">{{ item|dh_auditor_author }}</span>
-                {%- endif %}
-            {%- endif %}
-            {% if row.context %}<span>{{ row.context|dh_auditor_phrase }}{{ 'audit.history.context_separator'|trans(domain='auditor') }}</span>{% endif %}
-            {% if shorten is defined and shorten %}
-                <span>{{ row.phrase|dh_auditor_shorten(shorten)|dh_auditor_phrase }}</span>
-            {% else %}
-                <span>{{ row.phrase|dh_auditor_phrase_narrow(3) }}</span>
-            {% endif %}
+            {{ include('@DHAuditor/History/_heading.html.twig', {row: row, shorten: shorten ?? null, show_author: show_author ?? true}, with_context = false) }}
         </p>
         {#- Time, origin and the details toggle on one line, which wraps between them; opened, the details take the
             whole width below. -#}
@@ -54,21 +41,7 @@
             <span class="dh:contents dh:[&>span]:relative dh:[&>span]:z-10">{{ history.origin(item) }}</span>
             {% if row.sealed ?? null %}{{ integrity_helper.sealed(row.sealed) }}{% endif %}
             {% if details ?? true %}
-            <details class="dh:group dh:contents dh:[&::details-content]:relative dh:[&::details-content]:z-10 dh:[&::details-content]:basis-full" data-dh-auditor-details>
-                <summary class="dh:relative dh:z-10 dh:inline-flex dh:cursor-pointer dh:list-none dh:items-center dh:gap-1 dh:font-medium dh:text-dh-muted-foreground dh:hover:text-dh-foreground dh:[&::-webkit-details-marker]:hidden">
-                    <svg class="dh:h-3 dh:w-3 dh:transition-transform dh:group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-                    <span class="dh:group-open:hidden">{{ 'audit.history.details'|trans(domain='auditor') }}</span>
-                    <span class="dh:hidden dh:group-open:inline">{{ 'audit.history.hide_details'|trans(domain='auditor') }}</span>
-                </summary>
-                {% if details_url ?? null %}
-                    {#- loaded by viewer.js when the details are opened; without it, the link leads to the action -#}
-                    <div class="dh:mt-3" data-dh-auditor-details-src="{{ details_url }}">
-                        <a href="{{ transaction_url ?? details_url }}" class="dh:text-xs dh:font-medium dh:text-dh-link dh:underline dh:underline-offset-4 dh:hover:decoration-2">{{ 'audit.history.all_details'|trans(domain='auditor') }}</a>
-                    </div>
-                {% else %}
-                    {{ include('@DHAuditor/History/_details.html.twig', {item: item, root: root ?? null}, with_context = false) }}
-                {% endif %}
-            </details>
+                {{ include('@DHAuditor/History/_details_toggle.html.twig', {item: item, root: root ?? null, details_url: details_url ?? null}, with_context = false) }}
             {% endif %}
         </div>
     </div>

@@ -13,6 +13,7 @@ This section contains upgrade guides for major versions.
 - ⬆️ [Upgrading to 8.0](v8.md) - From 7.x to 8.0
 - ⬆️ [Upgrading to 7.0](v7.md) - From 6.x to 7.0
 - ⬆️ [From 6.x on Symfony 7.4](#-from-6x-on-symfony-74) - From 6.x directly to 8.5 or later, below
+- ⬆️ Upgrading to 8.5 - From 8.4 to 8.5, below
 - ⬆️ Upgrading to 8.4 - From 8.3 to 8.4, below
 - ⬆️ Upgrading to 8.3 - From 8.2 to 8.3, below
 - ⬆️ Upgrading to 8.2 - From 8.1 to 8.2, below
@@ -32,6 +33,18 @@ to Symfony 8 first. You need PHP 8.4, DBAL 4.6, ORM 3.7 and DoctrineBundle 3.
 > [!CAUTION]
 > Do not run `audit:schema:migrate` before step 3: an entity still marked with the former attribute is not audited any
 > more, so the command skips its audit table without an error, and may report that there is nothing to migrate.
+
+## ⬆️ Upgrading to 8.5
+
+No schema change. Run `assets:install`: `app.css` changed.
+
+- **Symfony 7.4 (LTS)** is supported, with auditor 5.4 and auditor-doctrine-provider 2.4 or later.
+- **EasyAdmin**: with EasyAdmin 5.12 or later, `HistoryField` shows the actions in the Timeline component of EasyAdmin
+  (see [Timeline](../viewer/easyadmin.md#timeline)). An override of `History/_row.html.twig` no longer applies to the
+  field: override `EasyAdmin/_timeline.html.twig`, or keep the rows with
+  `setCustomOption(HistoryField::OPTION_TIMELINE, false)`. The field also marks the sealed actions.
+- **Templates**: `History/_row.html.twig` now includes `History/_heading.html.twig` (author and phrase) and
+  `History/_details_toggle.html.twig`. An override of the row keeps working.
 
 ## ⬆️ Upgrading to 8.4
 

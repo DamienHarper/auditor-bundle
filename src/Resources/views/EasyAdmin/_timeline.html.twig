@@ -1,0 +1,54 @@
+{#- The actions of a history in the Timeline component of EasyAdmin (5.12 or later), the counterpart of
+    History/_row.html.twig. Variables: rows ({row: {item, phrase, context, sealed}}), root ("FQCN:id"), details (whether the
+    technical details are shown). -#}
+{% set icons = {
+    created: 'plus',
+    added: 'plus',
+    deleted: 'delete',
+    removed: 'xmark',
+    status: 'check',
+    text: 'file-lines',
+    json: 'code',
+    snapshot: 'copy',
+} %}
+{% set colors = {created: 'success', deleted: 'danger', snapshot: null} %}
+<twig:ea:Timeline class="dh:my-3" data-dh-auditor-timeline>
+    {% for row in rows|map(line => line.row) %}
+        {% set item = row.item %}
+        {% set icon = row.phrase.icon ?? 'edited' %}
+        {% set transaction = (item.entries|first).transactionId %}
+        {% set transaction_url = transaction ? dh_auditor_transaction_url(transaction, root: root) : null %}
+        <twig:ea:Timeline:Item
+            :icon="'internal:' ~ (icons[icon] ?? 'edit')"
+            :color="colors[icon] is defined ? colors[icon] : 'info'"
+            :time="item.createdAt|format_datetime('medium', 'short', timezone: false)"
+            :datetime="item.createdAt"
+            data-dh-auditor-action="{{ item.key }}"
+            data-dh-auditor-entities="{{ item.getEntities()|join(' ') }}"
+        >
+            <twig:block name="title">{{ include('@DHAuditor/History/_heading.html.twig', {row: row}, with_context = false) }}</twig:block>
+            <twig:block name="content">
+                {% set via = item.via %}
+                {% set impersonator = item.impersonator %}
+                {#- the gap of the line stands for the margin EasyAdmin puts between two badges -#}
+                <div class="dh:flex dh:flex-wrap dh:items-center dh:gap-x-2 dh:gap-y-1">
+                    <twig:ea:Badge color="secondary" size="sm" class="dh:m-0" title="{{ ('audit.history.origin_help.' ~ item.origin.value)|trans(domain='auditor') }}">{{ ('audit.history.origin.' ~ item.origin.value)|trans(domain='auditor') }}</twig:ea:Badge>
+                    {% if via is not null %}
+                        <twig:ea:Badge color="secondary" variant="outline" size="sm" class="dh:m-0" :title="(via.data ?? []) is empty ? false : via.data|json_encode">{{ 'audit.entry.via'|trans(domain='auditor') }} {{ via.type }}{% if (via.label ?? '') is not empty %} · {{ via.label }}{% endif %}</twig:ea:Badge>
+                    {% endif %}
+                    {% if impersonator is not null %}
+                        <twig:ea:Badge color="secondary" variant="outline" size="sm" class="dh:m-0" :title="impersonator.fqdn ?? false">{{ 'audit.entry.impersonated_by'|trans({'%name%': impersonator.username ?? ('#' ~ (impersonator.id ?? '?'))}, 'auditor') }}</twig:ea:Badge>
+                    {% endif %}
+                    {% if row.sealed %}
+                        <twig:ea:Badge color="secondary" variant="outline" size="sm" class="dh:m-0" icon="internal:lock" title="{{ 'audit.integrity.sealed_help'|trans({'%date%': row.sealed|dh_auditor_in_timezone|format_datetime('medium', 'short', timezone: false)}, 'auditor') }}" data-dh-auditor-sealed>{{ 'audit.integrity.sealed'|trans(domain='auditor') }}</twig:ea:Badge>
+                    {% endif %}
+                    {% if details %}
+                        {{ include('@DHAuditor/History/_details_toggle.html.twig', {item: item, root: root}, with_context = false) }}
+                    {% elseif transaction_url %}
+                        <a href="{{ transaction_url }}" class="dh:text-dh-link">{{ 'audit.history.all_details'|trans(domain='auditor') }}</a>
+                    {% endif %}
+                </div>
+            </twig:block>
+        </twig:ea:Timeline:Item>
+    {% endfor %}
+</twig:ea:Timeline>
