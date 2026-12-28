@@ -231,9 +231,9 @@ final readonly class HistoryPhraser
     }
 
     /**
-     * Name of the user of an action, null without user.
+     * Name of the user of an action, as author() tells it but without the agent that acted for them; null without user.
      */
-    private function user(HistoryItem $item): ?string
+    public function user(HistoryItem $item): ?string
     {
         $userId = $item->userId;
         if (null !== $userId && '' !== $userId) {

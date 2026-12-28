@@ -89,10 +89,12 @@ configure: the bundle decorates the toolbox of each agent declared under `ai.age
 |---|---|
 | `label` | Name of the agent (its key under `ai.agent`) |
 | `data.tool`, `data.call` | Name of the tool, and identifier of the call given by the model |
-| `data.run` | Identifier of the conversation (`MessageBag::getId()`), the same for all the changes it led to, those of the subagents included. Not written with `symfony/ai-agent` 1.0.0-BETA1, nor for a call that a later request executes once approved |
+| `data.run` | Identifier of the conversation (`MessageBag::getId()`), the same for all the changes its tools make, those of the subagents included. Not written with `symfony/ai-agent` 1.0.0-BETA1, nor for a call that a later request executes once approved |
 
 - The viewer tells « Agent “support” (for julie) changed the status… », and the `agent` origin filters these actions.
 - The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
+- A change made later by a message that a tool dispatched is not attributed to the agent: it blames the user, in the
+  `messenger` context of the worker.
 - An agent that runs in a worker blames the user who dispatched the message, with the
   [Messenger middleware](#-messenger).
 - A toolbox you build yourself is not known to the bundle. Declare it as a service tagged `ai.toolbox`, with the name of

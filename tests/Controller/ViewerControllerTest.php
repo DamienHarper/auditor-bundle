@@ -1663,6 +1663,9 @@ final class ViewerControllerTest extends WebTestCase
         $this->assertStringContainsString('via agent · support · rename_post', $rows->text());
         $this->assertSame('/audit/user/7', $rows->filter('a')->first()->attr('href'), 'The author leads to the actions of the user.');
         $this->assertSame('agent', $crawler->filter('select[name="origin"] option[selected]')->attr('value'));
+
+        $crawler = $this->client->click($rows->filter('a')->first()->link());
+        $this->assertSame('What julie did', $crawler->filter('h1')->text(), 'The page of the user, not of the agent.');
     }
 
     public function testEntriesShowTheirImpersonator(): void
