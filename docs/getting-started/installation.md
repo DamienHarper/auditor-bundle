@@ -15,14 +15,14 @@ This guide covers the installation of auditor-bundle in a Symfony application.
 | Requirement               | Version |
 |---------------------------|---------|
 | PHP                       | >= 8.4  |
-| Symfony                   | >= 8.1  |
+| Symfony                   | 7.4 (LTS) or >= 8.1 |
 | Doctrine DBAL             | >= 4.6  |
 | Doctrine ORM              | >= 3.7  |
 | auditor                   | >= 5.0  |
 | auditor-doctrine-provider | >= 2.0  |
 | `ext-intl`                | *       |
 
-Tested with PHP 8.4, 8.5 and 8.6, and Symfony 8.1 and 8.2.
+Tested with PHP 8.4, 8.5 and 8.6, and Symfony 7.4, 8.1 and 8.2. Symfony 7.4 needs version 8.5 of the bundle or later.
 
 Optional: `symfony/ux-twig-component` >= 3.8, for the `<twig:DhAuditor:History>` component (see
 [Histories](../customization/histories.md#-in-the-pages-of-your-application)).
