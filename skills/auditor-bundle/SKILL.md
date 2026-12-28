@@ -394,7 +394,7 @@ final class RenameUserTest extends KernelTestCase
 ## 9. Upgrading
 
 - **From 7.x to 8.x**: follow https://damienharper.github.io/auditor-docs/auditor-bundle/upgrade/v8 in order. Back up
-  the audit tables, stop writes, `composer require damienharper/auditor-bundle:^8.0`, then
+  the audit tables, stop writes, `composer require damienharper/auditor-bundle:^8.0 -W`, then
   `bin/console audit:schema:migrate --force --convert-all` **before** any `doctrine:schema:update` or migration
   touching audit tables (they would drop the legacy columns unconverted), then `audit:schema:update --force`.
   Code changes: `$entry->transactionHash` → `$entry->transactionId`; the deprecated 4.x attribute aliases
@@ -405,9 +405,12 @@ final class RenameUserTest extends KernelTestCase
   rolled back), `extra_data_provider` is called once per flush, YAML `ignored_columns` apply to `#[Auditable]`
   entities, `page_size` counts actions, and the history of an object takes new query parameters (`what`, `who`,
   `when`, `after`).
-- **From 6.x on Symfony 7.4**: go directly to 8.x (>= 8.5), 7.x needs Symfony 8. Same sequence, plus the code changes of
-  7.0; replace `DH\Auditor\Provider\Doctrine\Auditing\Annotation\*` with `DH\Auditor\Attribute\*` **before**
-  `audit:schema:migrate`, which otherwise skips the tables of these entities without an error.
+- **From 6.x on Symfony 7.4**: go directly to 8.x (>= 8.5), 7.x needs Symfony 8. Follow
+  https://damienharper.github.io/auditor-docs/auditor-bundle/upgrade/symfony-7-4. First move to PHP 8.4, DoctrineBundle 3,
+  ORM 3.7 and DBAL 4.6 while still on 6.3 (it supports them), then `composer require damienharper/auditor-bundle:^8.5 -W`,
+  replace `DH\Auditor\Provider\Doctrine\Auditing\Annotation\*` with `DH\Auditor\Attribute\*` (PHP silently ignores the
+  former attributes; `audit:schema:migrate` refuses to start while an entity has them), apply the code changes of 7.0 and
+  8.0, then the same sequence as from 7.x.
 - **From DoctrineAuditBundle** (`DH\DoctrineAuditBundle`, the former name of this package): there is no direct path. Upgrade one
   major at a time: no single guide covers the path; start from the frozen notes at
   https://damienharper.github.io/auditor-docs/auditor-bundle/6.x/upgrading and
