@@ -76,7 +76,15 @@ This rewrites both `use …\Annotation as Audit;` and `use …\Annotation\Audita
 > and a field left with the former `#[Ignore]` is audited: no error tells you at runtime. `audit:schema:migrate` refuses to
 > start while it finds such an entity, and `audit:schema:update` warns about it.
 
-Then apply what concerns your code:
+**Know what behaves differently**, even without any change in your code:
+
+- An audit entry that cannot be written now makes the flush fail, and the transaction is rolled back. 6.x lost the entry
+  without a word ([auditor 5.0](https://github.com/DamienHarper/auditor/blob/master/docs/upgrade/v5.md#changed-an-audit-entry-that-no-storage-provider-could-persist-now-throws)).
+- The changes made by a console command are recorded under the name of the command (`app:import-users`), not under the id
+  `command`. Existing entries keep the former id.
+
+**Then apply what concerns your code.** These are the common cases, the complete lists are in the guides to
+[7.0](v7.md#-breaking-changes) and [8.0](v8.md):
 
 | If your application… | Change |
 |---|---|
@@ -86,8 +94,9 @@ Then apply what concerns your code:
 | overrides templates of the viewer | Rewrite them from the ones of 8.x |
 | has its own user, security or role provider | [Customization](../customization/index.md) |
 | queries the audit tables in SQL | The columns changed: [auditor-doctrine-provider 2.0](https://github.com/DamienHarper/auditor-doctrine-provider/blob/main/docs/upgrade/v2.md) |
+| audits data that is not UTF-8 (legacy encodings, binary strings) | Set `utf8_convert: true` under `providers.doctrine`: 6.x always converted, 8.x does not by default ([7.0](v7.md#utf8_convert-is-now-opt-in)) |
 
-`dh_auditor.yaml` needs no change.
+Otherwise, `dh_auditor.yaml` needs no change.
 
 ## 3️⃣ Migrate the audit tables
 
@@ -97,6 +106,7 @@ then:
 ```bash
 bin/console audit:schema:migrate --force --convert-all
 bin/console audit:schema:update --force
+bin/console assets:install
 ```
 
 `audit:schema:migrate` converts the tables of 6.x directly. Measured on MySQL 8 with a table of 300,000 entries: 48

@@ -18,8 +18,8 @@ This guide covers the installation of auditor-bundle in a Symfony application.
 | Symfony                   | 7.4 (LTS) or >= 8.1 |
 | Doctrine DBAL             | >= 4.6  |
 | Doctrine ORM              | >= 3.7  |
-| auditor                   | >= 5.0  |
-| auditor-doctrine-provider | >= 2.0  |
+| auditor                   | >= 5.3 (>= 5.4 on Symfony 7.4) |
+| auditor-doctrine-provider | >= 2.4  |
 | `ext-intl`                | *       |
 
 Tested with PHP 8.4, 8.5 and 8.6, and Symfony 7.4, 8.1 and 8.2. Symfony 7.4 needs version 8.5 of the bundle or later.

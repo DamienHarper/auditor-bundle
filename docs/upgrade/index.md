@@ -20,7 +20,7 @@ This section contains upgrade guides for major versions.
 
 ## ⬆️ Upgrading to 8.5
 
-No schema change. Run `assets:install`: `app.css` changed.
+No schema change. It needs `damienharper/auditor-doctrine-provider` 2.4. Run `assets:install`: `app.css` changed.
 
 - **Symfony 7.4 (LTS)** is supported, with auditor 5.4 and auditor-doctrine-provider 2.4 or later. An application on
   6.x can [upgrade directly](symfony-7-4.md).
@@ -102,7 +102,7 @@ No schema change. Run `assets:install`: `app.css` changed.
 
 ```bash
 # Update dependencies
-composer update damienharper/auditor damienharper/auditor-bundle
+composer update damienharper/auditor damienharper/auditor-doctrine-provider damienharper/auditor-bundle
 
 # Clear cache
 bin/console cache:clear
