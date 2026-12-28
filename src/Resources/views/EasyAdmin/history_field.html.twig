@@ -1,7 +1,18 @@
-{#- HistoryField, on the detail page of an EasyAdmin CRUD controller. -#}
-{{ component('DhAuditor:History', {
+{#- HistoryField, on the detail page of an EasyAdmin CRUD controller: the actions in the Timeline component of EasyAdmin
+    when it has one, as the rows of the viewer otherwise. -#}
+{% set options = {
     subject: entity.instance,
     limit: field.customOption('limit'),
     attached: field.customOption('attached'),
     details: field.customOption('details'),
-}) }}
+    sealed: true,
+} %}
+{% if field.customOption('timeline') %}
+    {% component 'DhAuditor:History' with options %}
+        {% block rows %}
+            {{ include('@DHAuditor/EasyAdmin/_timeline.html.twig', {rows: this.rows, root: this.root, details: this.showDetails()}, with_context = false) }}
+        {% endblock %}
+    {% endcomponent %}
+{% else %}
+    {{ component('DhAuditor:History', options) }}
+{% endif %}

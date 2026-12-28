@@ -1,0 +1,16 @@
+{#- What an action did, on one line: its author, what it was done on (context) and its phrase. Variables: row ({item,
+    phrase, context}), shorten (optional: number of fragments kept), show_author (false on the page of the author). -#}
+{% if show_author ?? true -%}
+    {% set user_url = row.item.userId is same as(null) ? null : dh_auditor_user_url(row.item.userId) %}
+    {%- if user_url -%}
+        <a href="{{ user_url }}" class="dh:font-semibold dh:hover:underline">{{ row.item|dh_auditor_author }}</a>
+    {%- else -%}
+        <span class="dh:font-semibold">{{ row.item|dh_auditor_author }}</span>
+    {%- endif %}
+{%- endif %}
+{% if row.context %}<span>{{ row.context|dh_auditor_phrase }}{{ 'audit.history.context_separator'|trans(domain='auditor') }}</span>{% endif %}
+{% if shorten ?? null %}
+    <span>{{ row.phrase|dh_auditor_shorten(shorten)|dh_auditor_phrase }}</span>
+{% else %}
+    <span>{{ row.phrase|dh_auditor_phrase_narrow(3) }}</span>
+{% endif %}

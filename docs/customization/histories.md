@@ -372,6 +372,7 @@ composer require symfony/ux-twig-component:^3.8
 | `limit` | the page size of the viewer (`page_size`) | Actions per page, as in the viewer; with a `grouper` that has a key of its own (an action may then span several transactions), entries per page, more when needed to keep the last action whole |
 | `attached` | `true` | Whether the actions on the attached entities are included |
 | `details` | `false` | Technical details of the actions: `true`, or a role (`details="ROLE_ADMIN"`) |
+| `sealed` | `false` | Whether the actions covered by the last seal of their audit tables are marked *Sealed*, when the viewer shows the [integrity](../viewer/index.md#-integrity) |
 | `after` | from the query string | Cursor of the page to show (an invalid one is an error, unlike in the query string) |
 | `cursorParameter` | `dh_auditor_after` | Query string parameter of the cursor |
 
@@ -410,7 +411,8 @@ final class Comment implements HistoryElementInterface
 
 The `element` block renders one element (`{{ element }}` by default, which needs a `__toString()` method); the `title`
 and `empty` blocks replace the
-heading and the text shown without any line.
+heading and the text shown without any line. The `rows` block replaces the whole list (`this.rows`: each line holds a
+`row`, an action, or an `element`).
 
 ### Pages
 
@@ -471,4 +473,4 @@ the component into a shadcn/ui theme, map the tokens onto yours, in either way:
 ```
 
 Otherwise, override `@DHAuditor/Component/History.html.twig` and the templates of `@DHAuditor/History/` it renders
-(`_row`, `_macros`, `_details`, `phrase`, `object_reference`) under `templates/bundles/DHAuditorBundle/`.
+(`_row`, `_heading`, `_macros`, `_details_toggle`, `_details`, `phrase`, `object_reference`) under `templates/bundles/DHAuditorBundle/`.

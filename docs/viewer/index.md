@@ -658,6 +658,8 @@ templates/bundles/DHAuditorBundle/
 ├── History/
 │   ├── _actions.html.twig            # Actions grouped by day, and the link to older ones
 │   ├── _row.html.twig                # One action
+│   ├── _heading.html.twig            # Author and phrase of an action
+│   ├── _details_toggle.html.twig     # Technical details of an action, closed until opened
 │   ├── _details.html.twig            # Technical details of an action
 │   ├── _macros.html.twig             # Icons, origin badges, day headings, change rendering
 │   ├── phrase.html.twig              # A phrase
@@ -666,7 +668,8 @@ templates/bundles/DHAuditorBundle/
 │   └── History.html.twig             # <twig:DhAuditor:History> component
 ├── EasyAdmin/
 │   ├── layout.html.twig              # The viewer in an EasyAdmin dashboard
-│   └── history_field.html.twig       # HistoryField
+│   ├── history_field.html.twig       # HistoryField
+│   └── _timeline.html.twig           # Its actions in the Timeline component of EasyAdmin (5.12 or later)
 ├── standalone_layout.html.twig       # Layout of the bundle
 └── layout.html.twig                  # Layout of the pages: one of the two above, or yours
 ```

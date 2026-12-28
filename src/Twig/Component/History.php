@@ -19,6 +19,7 @@ use DH\AuditorBundle\History\Phrase;
 use DH\AuditorBundle\Tests\Twig\Component\HistoryTest;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorBundle\Viewer\HistoryRows;
+use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -74,6 +75,12 @@ final class History
     public bool|string $details = false;
 
     /**
+     * Whether the actions covered by the last seal of their audit tables are marked "Sealed" (chained tables only, with
+     * the "viewer.integrity" option).
+     */
+    public bool $sealed = false;
+
+    /**
      * Cursor of the page to read (read from the query string by default). Unlike the one of the query string, an
      * invalid cursor given here is an error.
      */
@@ -93,7 +100,7 @@ final class History
     /**
      * Rows of the page, most recent first: actions (row) and elements of the application (element).
      *
-     * @var list<array{row: null|array{item: HistoryItem, phrase: Phrase, context: ?Phrase}, element: ?HistoryElementInterface}>
+     * @var list<array{row: null|array{item: HistoryItem, phrase: Phrase, context: ?Phrase, sealed: ?\DateTimeImmutable}, element: ?HistoryElementInterface}>
      */
     private array $rows = [];
 
@@ -109,6 +116,7 @@ final class History
         private readonly AuditViewerUrlGenerator $urlGenerator,
         private readonly RequestStack $requestStack,
         private readonly ?AuthorizationCheckerInterface $authorizationChecker = null,
+        private readonly ?IntegrityStatuses $integrity = null,
     ) {}
 
     #[PostMount]
@@ -163,14 +171,17 @@ final class History
 
         $elements = array_values(array_filter($elements, static fn (HistoryElementInterface $element): bool => (null === $upper || $element->getSortKey() <= $upper) && (null === $lower || $element->getSortKey() > $lower)));
 
+        $items = $page->group($this->grouper);
+        $integrity = $this->sealed ? $this->integrity?->ofItems($items) ?? [] : [];
+
         $rows = [];
-        foreach ($this->historyRows->build($page->group($this->grouper), [$query->getRootClass(), $query->getRootId()]) as $row) {
+        foreach ($this->historyRows->build($items, [$query->getRootClass(), $query->getRootId()]) as $row) {
             $key = $row['item']->entries[0]->getSortKey();
             while ([] !== $elements && $elements[0]->getSortKey() > $key) {
                 $rows[] = ['row' => null, 'element' => array_shift($elements)];
             }
 
-            $rows[] = ['row' => $row, 'element' => null];
+            $rows[] = ['row' => $row + ['sealed' => $this->integrity?->sealedAt($row['item'], $integrity)], 'element' => null];
         }
 
         foreach ($elements as $element) {
@@ -187,7 +198,7 @@ final class History
     }
 
     /**
-     * @return list<array{row: null|array{item: HistoryItem, phrase: Phrase, context: ?Phrase}, element: ?HistoryElementInterface}>
+     * @return list<array{row: null|array{item: HistoryItem, phrase: Phrase, context: ?Phrase, sealed: ?\DateTimeImmutable}, element: ?HistoryElementInterface}>
      */
     public function getRows(): array
     {
