@@ -5,20 +5,31 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\EasyAdmin;
 
 use DH\Auditor\Auditor;
+use DH\Auditor\Blame\BlameContext;
+use DH\Auditor\History\HistoryItem;
+use DH\Auditor\Integrity\Checkpoint;
+use DH\Auditor\Integrity\CheckpointKind;
+use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Integrity\IntegrityManager;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Comment;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
+use DH\Auditor\User\User;
 use DH\AuditorBundle\EasyAdmin\HistoryActionFactory;
 use DH\AuditorBundle\EasyAdmin\HistoryField;
+use DH\AuditorBundle\History\Phrase;
 use DH\AuditorBundle\Tests\App\Logger\MemoryLogger;
 use DH\AuditorBundle\Twig\ViewableEntityExtension;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use PHPUnit\Framework\Attributes\Small;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
 use Symfony\Component\DomCrawler\Crawler;
@@ -180,6 +191,121 @@ final class EasyAdminTest extends WebTestCase
         $this->assertCount(1, $crawler->filter('link[href*="bundles/dhauditor/app"]'));
     }
 
+    public function testTheTimelineOptionFollowsTheComponentsOfEasyAdmin(): void
+    {
+        $hasTimeline = self::getContainer()->get('twig')->getLoader()->exists('@EasyAdmin/components/Timeline/Item.html.twig');
+
+        $this->assertSame($hasTimeline, HistoryField::new()->getAsDto()->getCustomOption(HistoryField::OPTION_TIMELINE));
+    }
+
+    public function testTheHistoryFieldIsATimeline(): void
+    {
+        $this->requireTimeline();
+
+        $crawler = $this->client->request('GET', '/admin/post/'.$this->post()->getId());
+
+        $items = $crawler->filter('.field-dh-auditor-history [data-dh-auditor-history] > ol.ea-timeline > li.ea-timeline-item');
+        $this->assertCount(1, $items);
+        $this->assertNotNull($items->attr('data-dh-auditor-action'));
+        $this->assertCount(1, $items->filter('time.ea-timeline-time[datetime]'));
+        $this->assertCount(1, $items->filter('.ea-timeline-content details[data-dh-auditor-details] table'));
+        $this->assertCount(1, $crawler->filter('.field-dh-auditor-history [data-dh-auditor-older]'), 'the older actions are one link away');
+    }
+
+    public function testAnItemOfTheTimelineTellsWhoDidWhatAndHow(): void
+    {
+        $this->requireTimeline();
+        $this->editThePostAsAnImpersonatedUser();
+
+        $item = $this->renderField(HistoryField::new())->filter('li.ea-timeline-item')->first();
+
+        $this->assertSame('jane retitled the post', $item->filter('.ea-timeline-title')->text());
+        $this->assertStringContainsString('ea-timeline-item-info', (string) $item->attr('class'));
+        $badges = $item->filter('.ea-timeline-content .badge')->each(static fn (Crawler $badge): string => $badge->text());
+        $this->assertCount(3, $badges);
+        $this->assertSame('via import · Batch #42', $badges[1]);
+        $this->assertStringContainsString('admin', $badges[2]);
+        $this->assertSame('{"file":"posts.csv"}', $item->filter('.badge')->eq(1)->attr('title'));
+        $this->assertCount(0, $item->filter('details'), 'the details are off by default');
+        $this->assertCount(1, $item->filter('.ea-timeline-content a[href*="/transaction/"][href*="root="]'), 'the action opens in the viewer');
+    }
+
+    #[TestWith(['created', 'success'])]
+    #[TestWith(['added', 'info'])]
+    #[TestWith(['removed', 'info'])]
+    #[TestWith(['deleted', 'danger'])]
+    #[TestWith(['edited', 'info'])]
+    #[TestWith(['status', 'info'])]
+    #[TestWith(['toggle', 'info'])]
+    #[TestWith(['text', 'info'])]
+    #[TestWith(['json', 'info'])]
+    #[TestWith(['snapshot', null])]
+    #[TestWith(['icon of a describer', 'info'])]
+    #[TestWith([null, 'info'])]
+    public function testTheMarkerOfAnItemTellsTheKindOfChange(?string $icon, ?string $color): void
+    {
+        $this->requireTimeline();
+        $entry = new Reader($this->provider)->createQuery(Post::class)->execute()[0];
+        $this->assertInstanceOf(Entry::class, $entry);
+        $row = ['item' => new HistoryItem((string) $entry->transactionId, [$entry]), 'phrase' => new Phrase([], $icon), 'context' => null, 'sealed' => null];
+
+        $html = self::getContainer()->get('twig')->render('@DHAuditor/EasyAdmin/_timeline.html.twig', ['rows' => [['row' => $row, 'element' => null]], 'root' => null, 'details' => false]);
+
+        $item = new Crawler($html)->filter('li');
+        $this->assertSame('ea-timeline-item'.(null === $color ? '' : ' ea-timeline-item-'.$color), $item->attr('class'));
+        $this->assertCount(1, $item->filter('.ea-timeline-marker-icon svg'));
+    }
+
+    /**
+     * The styles of the bundle are loaded after the ones of EasyAdmin, in later cascade layers: their reset would remove
+     * the paddings of the timeline. The technical details inside keep the reset.
+     */
+    public function testTheResetOfTheBundleLeavesTheTimelineOut(): void
+    {
+        $css = (string) file_get_contents(__DIR__.'/../../src/Resources/public/app.css');
+
+        $this->assertSame(mb_substr_count($css, '[data-dh-auditor-element] *'), mb_substr_count($css, '[data-dh-auditor-timeline] :not([data-dh-auditor-details],[data-dh-auditor-details] *)'));
+        $this->assertStringContainsString('data-dh-auditor-timeline', $css);
+    }
+
+    /**
+     * EasyAdmin 5.0 to 5.11 has no Timeline component.
+     */
+    public function testTheHistoryFieldShowsTheRowsOfTheViewerWithoutTheTimeline(): void
+    {
+        $crawler = $this->renderField(HistoryField::new()->setCustomOption(HistoryField::OPTION_TIMELINE, false));
+
+        $this->assertCount(0, $crawler->filter('.ea-timeline'));
+        $this->assertGreaterThan(1, $crawler->filter('[data-dh-auditor-history] > ol > li[data-dh-auditor-action]')->count());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTheHistoryFieldMarksTheSealedActions(bool $timeline): void
+    {
+        if ($timeline) {
+            $this->requireTimeline();
+        }
+
+        $this->sealTheAuditsOfThePost();
+        $this->editThePostAsAnImpersonatedUser();
+
+        $crawler = $this->renderField(HistoryField::new()->showAttached(false)->setCustomOption(HistoryField::OPTION_TIMELINE, $timeline));
+
+        $sealed = $crawler->filter('li[data-dh-auditor-action]')->each(static fn (Crawler $item): int => $item->filter('[data-dh-auditor-sealed]')->count());
+        $this->assertGreaterThan(1, \count($sealed));
+        $this->assertSame([0, ...array_fill(0, \count($sealed) - 1, 1)], $sealed, 'the last action was written after the seal');
+    }
+
+    public function testTheHistoryComponentMarksTheSealedActionsOnDemand(): void
+    {
+        $this->sealTheAuditsOfThePost();
+        $marks = fn (array $options): int => new Crawler(self::getContainer()->get('twig')->createTemplate('{{ component("DhAuditor:History", options) }}')->render(['options' => ['subject' => $this->post(), 'attached' => false] + $options]))->filter('[data-dh-auditor-sealed]')->count();
+
+        $this->assertSame(0, $marks([]));
+        $this->assertGreaterThan(0, $marks(['sealed' => true]));
+    }
+
     public function testTheHistoryFieldIsOnTheDetailPageOnly(): void
     {
         $this->assertCount(0, $this->client->request('GET', '/admin/post')->filter('[data-dh-auditor-history]'));
@@ -260,6 +386,50 @@ final class EasyAdminTest extends WebTestCase
         $this->assertFalse($factory(false)->create()->getAsDto()->isDisplayed($post));
     }
 
+    private function requireTimeline(): void
+    {
+        if (true !== HistoryField::new()->getAsDto()->getCustomOption(HistoryField::OPTION_TIMELINE)) {
+            $this->markTestSkipped('EasyAdmin 5.12 or later is needed.');
+        }
+    }
+
+    /**
+     * The field as the detail page of EasyAdmin renders it.
+     */
+    private function renderField(HistoryField $field): Crawler
+    {
+        return new Crawler(self::getContainer()->get('twig')->render('@DHAuditor/EasyAdmin/history_field.html.twig', [
+            'field' => $field->getAsDto(),
+            'entity' => ['instance' => $this->post()],
+        ]));
+    }
+
+    private function editThePostAsAnImpersonatedUser(): void
+    {
+        $entityManager = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager();
+        $user = new User('7', 'jane', User::class, new User('1', 'admin', User::class));
+        $this->provider->getAuditor()->getConfiguration()->getBlameContextStack()->run(new BlameContext('import', 'Batch #42', ['file' => 'posts.csv'], $user), function () use ($entityManager): void {
+            $this->post()->setTitle('New title');
+            $entityManager->flush();
+        });
+    }
+
+    /**
+     * A seal of the entries written so far, as IntegrityManager::seal() writes it, without key.
+     */
+    private function sealTheAuditsOfThePost(): void
+    {
+        $table = new SchemaManager($this->provider)->resolveAuditTableName(Post::class, $this->provider->getConfiguration());
+        $this->assertIsString($table);
+        $manager = new IntegrityManager($this->provider);
+        $manager->recordVerification($manager->verify($table));
+
+        $connection = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection();
+        $last = $connection->fetchAssociative('SELECT id, hash FROM '.$table.' ORDER BY id DESC LIMIT 1');
+        $this->assertIsArray($last);
+        $connection->insert($this->provider->getConfiguration()->getCheckpointTableName(), new Checkpoint($table, CheckpointKind::Seal, (int) $last['id'], (string) $last['hash'], null, new \DateTimeImmutable())->toRow());
+    }
+
     /**
      * @return list<string> the URLs of the selected items
      */
@@ -317,7 +487,7 @@ final class EasyAdminTest extends WebTestCase
     {
         $this->provider->getConfiguration()->setEntities([
             Author::class => ['enabled' => true, 'roles' => ['view' => ['ROLE_1']]],
-            Post::class => ['enabled' => true],
+            Post::class => ['enabled' => true, 'integrity' => true],
             Comment::class => ['enabled' => true],
             Tag::class => ['enabled' => true],
         ]);

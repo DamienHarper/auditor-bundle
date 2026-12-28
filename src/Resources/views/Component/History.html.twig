@@ -1,11 +1,12 @@
 {#- <twig:DhAuditor:History>: the actions of a history and the elements of the application, most recent first. Blocks:
-    "title", "element" (one element of the application, in the "element" variable), "empty". -#}
+    "title", "rows" (the whole list), "element" (one element of the application, in the "element" variable), "empty". -#}
 <section {{ attributes.defaults({class: 'dh:rounded-xl dh:border dh:border-dh-border dh:bg-dh-card dh:px-4 dh:py-3 dh:text-dh-card-foreground', 'data-dh-auditor-history': this.root ?? ''}) }}{% if this.firstCursor %} data-dh-auditor-first-cursor="{{ this.firstCursor }}"{% endif %}>
     <h2 class="dh:text-sm dh:font-semibold">{% block title %}{{ 'audit.component.title'|trans(domain='auditor') }}{% endblock %}</h2>
     {% set details = this.showDetails() %}
     {% if this.rows is empty %}
         <p class="dh:py-4 dh:text-sm dh:text-dh-muted-foreground">{% block empty %}{{ 'audit.component.empty'|trans(domain='auditor') }}{% endblock %}</p>
     {% else %}
+        {% block rows %}
         <ol class="dh:divide-y dh:divide-dh-border">
             {% for line in this.rows %}
                 {% if line.row %}
@@ -16,6 +17,7 @@
                 {% endif %}
             {% endfor %}
         </ol>
+        {% endblock %}
     {% endif %}
     {% set viewer_url = this.viewerUrl %}
     {% if this.olderUrl or viewer_url %}

@@ -12,9 +12,21 @@ This section contains upgrade guides for major versions.
 
 - ⬆️ [Upgrading to 8.0](v8.md) - From 7.x to 8.0
 - ⬆️ [Upgrading to 7.0](v7.md) - From 6.x to 7.0
+- ⬆️ Upgrading to 8.5 - From 8.4 to 8.5, below
 - ⬆️ Upgrading to 8.4 - From 8.3 to 8.4, below
 - ⬆️ Upgrading to 8.3 - From 8.2 to 8.3, below
 - ⬆️ Upgrading to 8.2 - From 8.1 to 8.2, below
+
+## ⬆️ Upgrading to 8.5
+
+No schema change. Run `assets:install`: `app.css` changed.
+
+- **EasyAdmin**: with EasyAdmin 5.12 or later, `HistoryField` shows the actions in the Timeline component of EasyAdmin
+  (see [Timeline](../viewer/easyadmin.md#timeline)). An override of `History/_row.html.twig` no longer applies to the
+  field: override `EasyAdmin/_timeline.html.twig`, or keep the rows with
+  `setCustomOption(HistoryField::OPTION_TIMELINE, false)`. The field also marks the sealed actions.
+- **Templates**: `History/_row.html.twig` now includes `History/_heading.html.twig` (author and phrase) and
+  `History/_details_toggle.html.twig`. An override of the row keeps working.
 
 ## ⬆️ Upgrading to 8.4
 

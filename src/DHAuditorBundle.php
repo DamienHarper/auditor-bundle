@@ -810,6 +810,7 @@ class DHAuditorBundle extends AbstractBundle
                     new Reference(AuditViewerUrlGenerator::class),
                     new Reference('request_stack'),
                     new Reference('security.authorization_checker', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+                    new Reference(IntegrityStatuses::class, ContainerInterface::NULL_ON_INVALID_REFERENCE),
                 ])
                 ->tag('twig.component', [
                     'key' => History::NAME,

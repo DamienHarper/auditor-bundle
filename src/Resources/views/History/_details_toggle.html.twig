@@ -1,0 +1,21 @@
+{#- The technical details of an action, closed until the reader opens them: in a flex container that wraps, the toggle
+    sits on the line and the details take the whole width below. Variables: item (HistoryItem), root (optional
+    "FQCN:id"), details_url (optional: where viewer.js loads the details from when they are opened, instead of
+    rendering them). -#}
+{% set transaction = (item.entries|first).transactionId %}
+{% set transaction_url = transaction ? dh_auditor_transaction_url(transaction, root: root ?? null) : null %}
+<details class="dh:group dh:contents dh:[&::details-content]:relative dh:[&::details-content]:z-10 dh:[&::details-content]:basis-full" data-dh-auditor-details>
+    <summary class="dh:relative dh:z-10 dh:inline-flex dh:cursor-pointer dh:list-none dh:items-center dh:gap-1 dh:font-medium dh:text-dh-muted-foreground dh:hover:text-dh-foreground dh:[&::-webkit-details-marker]:hidden">
+        <svg class="dh:h-3 dh:w-3 dh:transition-transform dh:group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        <span class="dh:group-open:hidden">{{ 'audit.history.details'|trans(domain='auditor') }}</span>
+        <span class="dh:hidden dh:group-open:inline">{{ 'audit.history.hide_details'|trans(domain='auditor') }}</span>
+    </summary>
+    {% if details_url ?? null %}
+        {#- loaded by viewer.js when the details are opened; without it, the link leads to the action -#}
+        <div class="dh:mt-3" data-dh-auditor-details-src="{{ details_url }}">
+            <a href="{{ transaction_url ?? details_url }}" class="dh:text-xs dh:font-medium dh:text-dh-link dh:underline dh:underline-offset-4 dh:hover:decoration-2">{{ 'audit.history.all_details'|trans(domain='auditor') }}</a>
+        </div>
+    {% else %}
+        {{ include('@DHAuditor/History/_details.html.twig', {item: item, root: root ?? null}, with_context = false) }}
+    {% endif %}
+</details>

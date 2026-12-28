@@ -6,6 +6,7 @@ namespace DH\AuditorBundle\EasyAdmin;
 
 use DH\AuditorBundle\Tests\EasyAdmin\EasyAdminTest;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Field\FieldInterface;
+use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use EasyCorp\Bundle\EasyAdminBundle\Field\FieldTrait;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
@@ -33,6 +34,12 @@ final class HistoryField implements FieldInterface
     public const string OPTION_DETAILS = 'details';
 
     /**
+     * Whether the actions are rendered with the Timeline component of EasyAdmin (when it has one, since 5.12), rather
+     * than as the rows of the viewer.
+     */
+    public const string OPTION_TIMELINE = 'timeline';
+
+    /**
      * @param string $propertyName name of the field, which reads no property of the entity
      */
     public static function new(string $propertyName = self::NAME, bool|string|TranslatableInterface|null $label = false): self
@@ -48,6 +55,7 @@ final class HistoryField implements FieldInterface
             ->setCustomOption(self::OPTION_LIMIT, null)
             ->setCustomOption(self::OPTION_ATTACHED, true)
             ->setCustomOption(self::OPTION_DETAILS, false)
+            ->setCustomOption(self::OPTION_TIMELINE, version_compare(EasyAdminBundle::VERSION, '5.12', '>='))
             ->onlyOnDetail()
         ;
     }

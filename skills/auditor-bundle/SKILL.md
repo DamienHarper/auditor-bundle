@@ -230,7 +230,7 @@ classes are `dh:`-prefixed and its reset stays inside the component). Options: `
 except with a `grouper` that has a key of its own (an action may then span several transactions): it then counts
 entries, more when needed to keep the last action whole. Also `with` (your own `HistoryElementInterface` elements,
 sorted with `SortKey::of()`, rendered by the `element` block or their `__toString()`), `attached`, `details` (`true`
-or a role), `after` (cursor), `cursorParameter` (default `dh_auditor_after`; give two components on one page their
+or a role), `sealed` (mark the sealed actions, off by default), `after` (cursor), `cursorParameter` (default `dh_auditor_after`; give two components on one page their
 own). Dark values apply under a `dark` class on an ancestor; wrap it in a `<turbo-frame>` to load older actions in
 place.
 
@@ -238,7 +238,8 @@ With EasyAdmin 5 (`easycorp/easyadmin-bundle`): `viewer.easyadmin_dashboard: App
 shows the viewer pages in that dashboard (menu item:
 `MenuItem::linkToUrl('Audit log', 'fa fa-clock-rotate-left', $this->generateUrl('dh_auditor_list_audits'))`). In a CRUD
 controller, `yield DH\AuditorBundle\EasyAdmin\HistoryField::new()` shows the history on the detail page (`setLimit()`,
-`showAttached()`, `showDetails()`), and the autowirable `DH\AuditorBundle\EasyAdmin\HistoryActionFactory` creates the
+`showAttached()`, `showDetails()`; rendered with `<twig:ea:Timeline>` from EasyAdmin 5.12 on, template
+`EasyAdmin/_timeline.html.twig`), and the autowirable `DH\AuditorBundle\EasyAdmin\HistoryActionFactory` creates the
 action opening it in the viewer (`$actions->add(Crud::PAGE_INDEX, $this->historyActionFactory->create())`). The viewer
 routes stay outside the paths of the dashboard unless the route import has a `prefix`: secure them too.
 
