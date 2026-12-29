@@ -28,6 +28,7 @@ use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\AdoptAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CleanAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\DoctorCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\ExportAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\MigrateSchemaCommand;
@@ -51,6 +52,7 @@ use DH\AuditorBundle\DependencyInjection\Compiler\DoctrineMiddlewareCompilerPass
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterChangeDescribersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDoctrineListenersCompilerPass;
+use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProfilerCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProvidersCompilerPass;
 use DH\AuditorBundle\EasyAdmin\HistoryActionFactory;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
@@ -176,6 +178,7 @@ class DHAuditorBundle extends AbstractBundle
         $container->addCompilerPass(new DoctrineMiddlewareCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
         // before the registration of the Doctrine listeners by DoctrineBundle (priority 0)
         $container->addCompilerPass(new RegisterDoctrineListenersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
+        $container->addCompilerPass(new RegisterProfilerCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
         $container->addCompilerPass(new RegisterProvidersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
         $container->addCompilerPass(new RegisterDiffLabelResolversCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
 
@@ -714,6 +717,12 @@ class DHAuditorBundle extends AbstractBundle
                 new Reference(IntegrityStatuses::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
             ])
             ->tag('controller.service_arguments')
+        ;
+
+        // without the Doctrine provider too: the command then tells that it is not configured for this environment
+        $services->set(DoctorCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:doctor'])
         ;
 
         // UserProvider (autowired)
