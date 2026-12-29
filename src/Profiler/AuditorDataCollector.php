@@ -186,7 +186,6 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
 
         $configuration = ($this->provider)()->getConfiguration();
         \assert($configuration instanceof Configuration);
-        $mode = $configuration->getDirectQueries();
 
         $notAudited = [];
         $audited = [];
@@ -209,7 +208,7 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
 
             if ($write['count'] > $write['audited'] + $write['reported'] + $write['not_audited']) {
                 $reasons[] = match (true) {
-                    Configuration::DIRECT_QUERIES_IGNORE === $mode => '"direct_queries" is "ignore": only the changes made by a flush are audited',
+                    Configuration::DIRECT_QUERIES_IGNORE === $configuration->getDirectQueriesFor($write['class']) => '"direct_queries" is "ignore": only the changes made by a flush are audited',
                     WriteStatement::isInsert($write['sql']) => 'an INSERT statement is not audited, even with "direct_queries"',
                     default => 'not seen by "direct_queries" (see the limits of its detection)',
                 };

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Tests\Profiler;
 
 use DH\Auditor\Provider\Doctrine\Auditing\DirectQuery\UnauditableQueryException;
+use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
 use DH\AuditorBundle\Profiler\ChangeRecorder;
@@ -130,6 +131,26 @@ final class DirectQueriesPanelTest extends ProfilerTestCase
         $audited = $collector->getAuditedDirectWrites();
         $this->assertCount(1, $audited);
         $this->assertSame([ChangeRecorder::MAX_RECORDS + 1, ChangeRecorder::MAX_RECORDS + 1], [$audited[0]['count'], $audited[0]['changes']]);
+    }
+
+    /**
+     * The mode of the entity, not the one of the provider.
+     */
+    public function testADirectQueryOnAnEntityThatIgnoresThem(): void
+    {
+        $post = $this->persistPost();
+        $this->entityManager->flush();
+        $configuration = $this->provider()->getConfiguration();
+        $entities = $configuration->getEntities();
+        $entities[Post::class]['direct_queries'] = Configuration::DIRECT_QUERIES_IGNORE;
+        $configuration->setEntities($entities);
+
+        $this->entityManager->getConnection()->executeStatement("UPDATE post SET title = 'raw' WHERE id = ?", [$post->getId()]);
+
+        $writes = $this->collector()->getDirectWrites();
+
+        $this->assertCount(1, $writes);
+        $this->assertSame('"direct_queries" is "ignore": only the changes made by a flush are audited', $writes[0]['reason']);
     }
 
     public function testAnInsertIsNotAudited(): void
