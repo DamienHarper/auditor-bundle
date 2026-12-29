@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DH\AuditorBundle\Tests\DependencyInjection;
 
+use DH\Auditor\Provider\Doctrine\Auditing\DBAL\Middleware\AuditorDriver;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Schema\SchemaManager;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
@@ -17,6 +18,7 @@ use PHPUnit\Framework\Attributes\Small;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
@@ -69,14 +71,44 @@ final class DirectQueriesConfigurationTest extends KernelTestCase
         $this->assertTrue(self::getContainer()->initialized(DoctrineProvider::class), 'The statement built the provider.');
     }
 
-    public function testIgnoreLeavesTheProviderAlone(): void
+    /**
+     * The statement builds the provider, which reads the options of the entities and stops the watching.
+     */
+    public function testIgnoreStopsTheWatching(): void
     {
         $this->setUpSchemas('ignore');
 
         $this->reboot('ignore');
+        $connection = $this->entityManager()->getConnection();
+        $connection->executeStatement("UPDATE tag SET title = 'direct'");
+
+        $driver = $this->doctrineProvider()->getDoctrineSubscriber()->getWrappedDriver($connection->getDriver());
+        $this->assertInstanceOf(AuditorDriver::class, $driver);
+        $this->assertFalse($driver->watchesDirectQueries(), 'Nothing more is looked at.');
+        $this->assertCount(0, $this->createReader($this->doctrineProvider())->createQuery(Tag::class)->execute());
+    }
+
+    /**
+     * An entity sets its own mode while the provider ignores the direct queries.
+     */
+    public function testAnEntityAuditedWhileTheProviderIgnores(): void
+    {
+        $this->setUpSchemas('entity');
+
+        $this->reboot('entity');
         $this->entityManager()->getConnection()->executeStatement("UPDATE tag SET title = 'direct'");
 
-        $this->assertFalse(self::getContainer()->initialized(DoctrineProvider::class), 'Nothing is looked at.');
+        $entries = $this->createReader($this->doctrineProvider())->createQuery(Tag::class)->execute();
+        $this->assertCount(1, $entries);
+        $this->assertTrue($entries[0]->isDirect());
+    }
+
+    public function testAnInvalidModeOfAnEntity(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains(\sprintf('The "direct_queries" option of entity "%s" must be "ignore", "warn", "audit" or null.', Tag::class));
+
+        $this->reboot('entity_invalid');
     }
 
     protected static function getKernelClass(): string

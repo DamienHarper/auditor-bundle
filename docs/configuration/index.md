@@ -306,6 +306,10 @@ dh_auditor:
                 # Chained even when "integrity" is off for the provider
                 App\Entity\Invoice:
                     integrity: true
+
+                # Its direct queries audited, whatever "direct_queries" says
+                App\Entity\Price:
+                    direct_queries: audit
 ```
 
 **Entity options:**
@@ -320,6 +324,7 @@ dh_auditor:
 | `retention.max_entries` | `?int`    | `~`     | Only the N most recent entries are kept                |
 | `roots`                 | `array`   | `[]`    | Audit root paths, merged with `#[AuditRoot]` (see [Histories](../customization/histories.md)) |
 | `integrity`             | `?bool`   | `~`     | Chain the entries of this entity (`~`: `#[Auditable(integrity:)]`, then the [`integrity`](#integrity) block) |
+| `direct_queries`        | `?string` | `~`     | `ignore`, `warn` or `audit` for the direct queries on its table (`~`: `#[Auditable(directQueries:)]`, then the [`direct_queries`](#direct_queries) option) |
 
 **Audited properties.** A property is audited when it is not in the global `ignored_columns`, not in the entity
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
@@ -568,14 +573,19 @@ A flush is audited; an `UPDATE` or a `DELETE` run another way on the table of an
 `UPDATE`/`DELETE`, `Connection::executeStatement()`, raw SQL) is not, by default. These options make the provider
 look at those statements:
 
-- `warn` logs a `warning` on the `auditor` channel before each of them, naming the table, the entities and the SQL
-  (its literals replaced with `?`);
+- `warn` logs a `warning` on the `auditor` channel once each of them has run, when it changed rows, naming the table,
+  the entities, the number of rows and the SQL (its literals replaced with `?`);
 - `audit` audits the rows they change: they are read before the statement (locked with `FOR UPDATE`) and after it,
   and written as the `update` and `remove` entries a flush would write, in the same transaction, marked
   `"direct": true` (`Entry::isDirect()`). A statement that cannot be audited (more rows than
   `direct_queries_max_rows`, class table inheritance, composite identifier, multi-table statement, CTE, `TRUNCATE`…)
-  is refused before it runs (`UnauditableQueryException`) with `throw`, or runs without audit and with a `warning`
-  with `log`.
+  is refused before it runs (`UnauditableQueryException`) with `throw`, or runs without audit with `log` (a `warning`
+  when it changed rows).
+
+An entity can set its own mode, whatever this option: its `direct_queries` option (see [entities](#entities)) or
+`#[Auditable(directQueries: 'audit')]`, the configuration winning. Leave `direct_queries` to `ignore` and set `audit`
+on the one entity a bulk statement changes: only the statements on its table are audited. A table shared by several
+entities (single table inheritance) takes the strongest of their modes.
 
 ```yaml
 dh_auditor:
@@ -586,7 +596,8 @@ dh_auditor:
 ```
 
 The bundle builds the provider at the first statement that may be an `UPDATE` or a `DELETE` when nothing built it
-before (a request that only runs SQL), so that the statement is seen. In the viewer, the actions of such statements
+before (a request that only runs SQL), so that the statement is seen; with `ignore` for the provider and every entity,
+nothing more is looked at once it is built. In the viewer, the actions of such statements
 carry an `SQL` badge, and their phrase, in text (the revisions list, the MCP server), ends with "(SQL statement run
 outside of the ORM)".
 
