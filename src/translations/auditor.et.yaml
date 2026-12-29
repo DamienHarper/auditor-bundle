@@ -195,6 +195,7 @@ audit:
       unreadable_value: 'selle endist väärtust auditis ei ole.'
       unknown_field: 'välja enam ei ole.'
       unknown_state: 'audit ei näita selle endist olekut.'
+      altered: 'selle auditikirjet on pärast kirjutamist muudetud või puhastatud.'
       missing_value: 'üht väärtust auditis ei ole.'
       reference_missing: 'see viitab objektile, mida enam ei ole.'
       referenced: 'see viitab objektile, mis kustutataks, või kustutataks koos sellega.'

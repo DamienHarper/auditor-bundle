@@ -195,6 +195,7 @@ audit:
       unreadable_value: 'de vroegere waarde staat niet in de audit.'
       unknown_field: 'het veld bestaat niet meer.'
       unknown_state: 'de audit vermeldt de vroegere toestand niet.'
+      altered: 'het auditrecord is sinds het schrijven gewijzigd of geschoond.'
       missing_value: 'een waarde staat niet in de audit.'
       reference_missing: 'het verwijst naar een object dat niet meer bestaat.'
       referenced: 'het verwijst naar een object dat verwijderd zou worden, of zou ermee verwijderd worden.'

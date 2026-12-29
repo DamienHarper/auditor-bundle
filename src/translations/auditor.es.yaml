@@ -195,6 +195,7 @@ audit:
       unreadable_value: 'su valor anterior no está en la auditoría.'
       unknown_field: 'el campo ya no existe.'
       unknown_state: 'la auditoría no indica su estado anterior.'
+      altered: 'su entrada de auditoría se modificó, o se borraron datos, desde que se escribió.'
       missing_value: 'un valor no está en la auditoría.'
       reference_missing: 'se refiere a un objeto que ya no existe.'
       referenced: 'se refiere a un objeto que se eliminaría, o se eliminaría con él.'

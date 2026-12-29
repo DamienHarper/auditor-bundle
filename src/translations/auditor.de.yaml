@@ -195,6 +195,7 @@ audit:
       unreadable_value: 'der frühere Wert steht nicht im Audit.'
       unknown_field: 'das Feld existiert nicht mehr.'
       unknown_state: 'das Audit kennt den früheren Zustand nicht.'
+      altered: 'sein Audit-Eintrag wurde seit dem Schreiben geändert oder geschwärzt.'
       missing_value: 'ein Wert steht nicht im Audit.'
       reference_missing: 'es verweist auf ein Objekt, das nicht mehr existiert.'
       referenced: 'es verweist auf ein Objekt, das gelöscht würde, oder würde mit ihm gelöscht.'
