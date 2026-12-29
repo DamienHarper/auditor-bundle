@@ -153,16 +153,18 @@ final class DirectQueriesPanelTest extends ProfilerTestCase
         $this->assertSame('"direct_queries" is "ignore": only the changes made by a flush are audited', $writes[0]['reason']);
     }
 
-    public function testAnInsertIsNotAudited(): void
+    public function testAnInsertIsAudited(): void
     {
         $this->entityManager->getConnection()->executeStatement("INSERT INTO tag (title) VALUES ('raw')");
 
-        $writes = $this->collector()->getDirectWrites();
+        $collector = $this->collector();
+        $audited = $collector->getAuditedDirectWrites();
 
-        $this->assertCount(1, $writes);
-        $this->assertSame(Tag::class, $writes[0]['class']);
-        $this->assertSame(0, $writes[0]['audited']);
-        $this->assertSame('an INSERT statement is not audited, even with "direct_queries"', $writes[0]['reason']);
+        $this->assertSame([], $collector->getDirectWrites());
+        $this->assertCount(1, $audited);
+        $this->assertSame([Tag::class, 1, 1, 1], [$audited[0]['class'], $audited[0]['count'], $audited[0]['audited'], $audited[0]['changes']]);
+        $direct = array_values(array_filter($collector->getAudited(), static fn (array $row): bool => $row['direct']));
+        $this->assertSame(['insert'], array_column($direct, 'type'));
     }
 
     public function testARefusedStatementIsNotListed(): void

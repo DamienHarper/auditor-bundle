@@ -44,7 +44,7 @@ dh_auditor:
             compression: false              # Compress diffs/extra_data columns (MariaDB only)
             mask_secret: ~                  # Secret of the #[Mask(strategy: MaskStrategy::KeyedHash)] fields (32 bytes min.)
             skip_disabled_entities: false   # No audit table for entities disabled by their configuration
-            direct_queries: ignore          # UPDATE/DELETE run outside of a flush: ignore, warn or audit (opt-in)
+            direct_queries: ignore          # UPDATE/DELETE/INSERT run outside of a flush: ignore, warn or audit (opt-in)
             direct_queries_max_rows: 1000   # With audit: a statement changing more rows cannot be audited
             direct_queries_unsupported: throw # With audit: refuse (throw) or run unaudited (log) what cannot be audited
             viewer: false
@@ -565,20 +565,22 @@ for details.
 
 | Option                       | Type                          | Default    | Description                                                                 |
 |------------------------------|-------------------------------|------------|-----------------------------------------------------------------------------|
-| `direct_queries`             | `ignore`, `warn` or `audit`   | `ignore`   | What to do with the `UPDATE` and `DELETE` statements run outside of a flush |
+| `direct_queries`             | `ignore`, `warn` or `audit`   | `ignore`   | What to do with the `UPDATE`, `DELETE` and `INSERT` statements run outside of a flush |
 | `direct_queries_max_rows`    | `int` (≥ 1)                   | `1000`     | With `audit`: a statement that changes more rows cannot be audited          |
 | `direct_queries_unsupported` | `throw` or `log`              | `throw`    | With `audit`: what to do with a statement that cannot be audited            |
 
-A flush is audited; an `UPDATE` or a `DELETE` run another way on the table of an audited entity (a DQL
+A flush is audited; an `UPDATE`, a `DELETE` or an `INSERT` run another way on the table of an audited entity (a DQL
 `UPDATE`/`DELETE`, `Connection::executeStatement()`, raw SQL) is not, by default. These options make the provider
 look at those statements:
 
 - `warn` logs a `warning` on the `auditor` channel once each of them has run, when it changed rows, naming the table,
   the entities, the number of rows and the SQL (its literals replaced with `?`);
-- `audit` audits the rows they change: they are read before the statement (locked with `FOR UPDATE`) and after it,
-  and written as the `update` and `remove` entries a flush would write, in the same transaction, marked
+- `audit` audits the rows they change: they are read before the statement (locked with `FOR UPDATE`) and after it
+  (the rows of an `INSERT` through a `RETURNING *` added to it, or by their generated identifiers on MySQL), and
+  written as the `update`, `remove` and `insert` entries a flush would write, in the same transaction, marked
   `"direct": true` (`Entry::isDirect()`). A statement that cannot be audited (more rows than
-  `direct_queries_max_rows`, class table inheritance, composite identifier, multi-table statement, CTE, `TRUNCATE`…)
+  `direct_queries_max_rows`, class table inheritance, composite identifier, multi-table statement, CTE, `TRUNCATE`,
+  upserts, an `INSERT` whose rows cannot be read back on MySQL…)
   is refused before it runs (`UnauditableQueryException`) with `throw`, or runs without audit with `log` (a `warning`
   when it changed rows).
 

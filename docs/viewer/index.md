@@ -96,7 +96,7 @@ The history of one object and of the entities attached to it (`#[AuditRoot]`, `r
 [Histories](../customization/histories.md)), newest first, grouped by day:
 
 - one row per action: icon, author (linked to their actions), phrase, time, origin (Web, Command line, Messenger,
-  AI agent, System), blame context, an `SQL` badge for an action made by an `UPDATE` or `DELETE` run outside of the ORM
+  AI agent, System), blame context, an `SQL` badge for an action made by an `UPDATE`, `DELETE` or `INSERT` run outside of the ORM
   ([`direct_queries: audit`](../configuration/index.md#direct_queries-direct_queries_max_rows-direct_queries_unsupported))
   and, when the author was impersonated (switch user), who impersonated them; the whole row
   leads to the action page, the objects it names to their own history; its details list every change with its raw field and values (long texts compared word by word; a text shows between
