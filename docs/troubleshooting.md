@@ -20,7 +20,9 @@ bin/console audit:doctor 'App\Entity\Post'    # one entity, field by field
 It checks the configuration, the entity managers, the Doctrine listeners and middleware, the attributes, the fields and
 the audit tables, tells what to do about each problem, and writes nothing to the database. It exits with `1` when changes
 cannot be audited, or when the given entity is not: it can guard a deployment. See
-[every check](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/commands#-auditdoctor).
+[every check, and what the command cannot tell](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/commands#-auditdoctor):
+it does not read the code that makes the changes, nor try to write an entry, and another process (a Messenger worker
+started before the last deployment) may run with another configuration.
 
 ## 🔎 The Panel of the Profiler
 
@@ -59,3 +61,14 @@ A console command has a profile too when it runs with `--profile`.
 | The upgrade to a new major version left attributes of the former namespace in the entities: PHP ignores them silently | Use `DH\Auditor\Attribute\*` (see the [upgrade guides](upgrade/index.md)) |
 | The change is made by a DQL `UPDATE` / `DELETE` or by SQL | Load the entities and flush them |
 | The flush fails because an audit table does not exist | Run `audit:schema:update --force`, or generate a migration |
+
+## ⚠️ Limitations
+
+auditor only hears the changes made by a flush of an auditing entity manager. Whatever the configuration, it never audits:
+
+- DQL `UPDATE` / `DELETE` and raw SQL,
+- what the database does by itself: `ON DELETE CASCADE`, `ON DELETE SET NULL`, triggers,
+- what an `onFlush` listener with a priority lower than `-1024` adds to the flush.
+
+See the [limitations of the Doctrine provider](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/#-limitations)
+for the other ones: composite primary keys, subclasses, and what becomes of the entries when a flush fails.
