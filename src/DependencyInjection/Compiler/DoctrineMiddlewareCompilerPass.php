@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\DependencyInjection\Compiler;
 
 use DH\Auditor\Provider\Doctrine\Auditing\DBAL\Middleware\AuditorMiddleware;
-use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use Doctrine\DBAL\Driver\Middleware;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
@@ -40,8 +39,10 @@ class DoctrineMiddlewareCompilerPass implements CompilerPassInterface
 
             // the provider watches the direct queries of its connections once built: the middleware builds it at the
             // first statement that may be an UPDATE or a DELETE, before anything else did (a request that only runs
-            // DQL or SQL), as the lazy Doctrine listeners do for the flushes
-            if (Configuration::DIRECT_QUERIES_IGNORE !== ($config['direct_queries'] ?? Configuration::DIRECT_QUERIES_IGNORE) && $container->has(DoctrineProvider::class)) {
+            // DQL or SQL), as the lazy Doctrine listeners do for the flushes. With "ignore", an entity may still set
+            // its own mode (#[Auditable(directQueries:)], which only the provider reads): the provider then stops the
+            // watching when none does
+            if ($container->has(DoctrineProvider::class)) {
                 $middleware->setArguments([new ServiceClosureArgument(new Reference(DoctrineProvider::class))]);
             }
         }
