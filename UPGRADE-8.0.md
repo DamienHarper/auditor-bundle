@@ -9,7 +9,7 @@ For the complete upgrade guide, with every step in order, see [docs/upgrade/v8.m
 | Requirement                              | 7.x    | 8.0    |
 |------------------------------------------|--------|--------|
 | PHP                                      | >= 8.4 | >= 8.4 |
-| Symfony                                  | >= 8.1 | >= 8.1 |
+| Symfony                                  | >= 8.1 | >= 8.1, or 7.4 since 8.5 |
 | Doctrine DBAL                            | >= 4.3 | >= 4.6 (via the provider) |
 | Doctrine ORM                             | >= 3.2 | >= 3.7 (via the provider) |
 | `damienharper/auditor`                   | 4.x    | 5.x    |

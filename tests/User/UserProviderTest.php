@@ -197,6 +197,9 @@ final class UserProviderTest extends WebTestCase
             {
                 return [];
             }
+
+            /** Declared by UserInterface up to Symfony 7.4. */
+            public function eraseCredentials(): void {}
         };
     }
 

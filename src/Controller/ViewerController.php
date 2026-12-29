@@ -689,7 +689,7 @@ final readonly class ViewerController
      */
     private function ulidDate(string $transactionId): ?\DateTimeImmutable
     {
-        return Ulid::isValid($transactionId, Ulid::FORMAT_BASE_32) ? Ulid::fromString($transactionId)->getDateTime() : null;
+        return Ulid::isValid($transactionId) ? Ulid::fromString($transactionId)->getDateTime() : null;
     }
 
     /**

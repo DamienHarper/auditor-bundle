@@ -6,10 +6,13 @@ args ?=
 # Allowed PHP and Symfony version combinations
 # (PHP_VERSION;SYMFONY_VERSION)
 valid_combinations = \
+    8.4;7.4 \
     8.4;8.1 \
     8.4;8.2 \
+    8.5;7.4 \
     8.5;8.1 \
     8.5;8.2 \
+    8.6;7.4 \
     8.6;8.1 \
     8.6;8.2
 
@@ -34,7 +37,7 @@ help:
 	@echo ""
 	@echo "Options:"
 	@echo "  php      - PHP version to use (default: $(php)). Supported: 8.4, 8.5, 8.6"
-	@echo "  sf       - Symfony version to use (default: $(sf)). Supported: 8.1, 8.2"
+	@echo "  sf       - Symfony version to use (default: $(sf)). Supported: 7.4, 8.1, 8.2"
 	@echo "  args     - Additional arguments:"
 	$(eval $(call set_args,tests))
 	@echo "             Defaults for 'tests' target:    $(args)"
