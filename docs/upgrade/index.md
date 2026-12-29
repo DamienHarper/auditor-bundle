@@ -28,6 +28,9 @@ This section contains upgrade guides for major versions.
 - `audit:schema:migrate` refuses to start while an entity still has the attributes of a previous version, which PHP
   ignores, and lists the legacy audit tables that belong to no audited entity. `audit:schema:update` warns about the
   attributes.
+- **Diagnosis**: `audit:doctor` checks the setup and explains why an entity or a field is not audited, and an **Auditor**
+  panel of the Symfony profiler tells what became of each change of a request (see
+  [Troubleshooting](../troubleshooting.md)). In debug mode only, with nothing to configure.
 - **AI agents**: with `symfony/ai-agent`, the changes made by the tools of an agent are written in an `agent` blame
   context (see [AI agents](../customization/blame-context.md#-ai-agents)); the blamed user does not change. Their origin
   is `BlameOrigin::Agent`, no longer the web request: a `match` on the origin needs that case, or a `default` arm.

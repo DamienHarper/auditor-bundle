@@ -1,0 +1,142 @@
+{% extends '@WebProfiler/Profiler/layout.html.twig' %}
+
+{% block toolbar %}
+    {% if not collector.empty %}
+        {% set icon %}
+            {{ source('@DHAuditor/Collector/icon.svg') }}
+            <span class="sf-toolbar-value">{{ collector.entryCount }}</span>
+        {% endset %}
+
+        {% set text %}
+            <div class="sf-toolbar-info-piece">
+                <b>Audit entries</b>
+                <span class="sf-toolbar-status">{{ collector.entryCount }}</span>
+            </div>
+            <div class="sf-toolbar-info-piece">
+                <b>Changes not audited</b>
+                <span class="sf-toolbar-status">{{ collector.notAudited|length }}</span>
+            </div>
+            <div class="sf-toolbar-info-piece">
+                <b>Direct queries</b>
+                <span class="sf-toolbar-status {{ collector.directWrites is empty ? '' : 'sf-toolbar-status-yellow' }}">{{ collector.directWrites|length }}</span>
+            </div>
+        {% endset %}
+
+        {{ include('@WebProfiler/Profiler/toolbar_item.html.twig', {link: profiler_url, status: collector.suspicious ? 'yellow' : ''}) }}
+    {% endif %}
+{% endblock %}
+
+{% block menu %}
+    {% set count = collector.notAudited|filter(change => change.suspicious)|length + collector.directWrites|length %}
+    <span class="label {{ collector.empty ? 'disabled' : '' }} {{ collector.suspicious ? 'label-status-warning' : '' }}">
+        <span class="icon">{{ source('@DHAuditor/Collector/icon.svg') }}</span>
+        <strong>Auditor</strong>
+        {% if collector.suspicious and count > 0 %}
+            <span class="count"><span>{{ count }}</span></span>
+        {% endif %}
+    </span>
+{% endblock %}
+
+{% block panel %}
+    <h2>Audit log</h2>
+
+    {% if collector.empty %}
+        <div class="empty empty-panel">
+            <p>No entity was changed. If a change is missing here, run <code>php bin/console audit:doctor</code>.</p>
+        </div>
+    {% else %}
+        <div class="metrics">
+            <div class="metric">
+                <span class="value">{{ collector.entryCount }}</span>
+                <span class="label">Audit entries</span>
+            </div>
+            <div class="metric">
+                <span class="value">{{ collector.notAudited|length }}</span>
+                <span class="label">Changes not audited</span>
+            </div>
+            <div class="metric">
+                <span class="value">{{ collector.directWrites|length }}</span>
+                <span class="label">Direct queries</span>
+            </div>
+        </div>
+
+        {% if collector.failure is not null %}
+            <div class="card status-warning">
+                <p>This page is incomplete, something failed while it was prepared: {{ collector.failure }}</p>
+                <p>Run <code>php bin/console audit:doctor</code> to check the configuration.</p>
+            </div>
+        {% endif %}
+
+        {% if collector.truncated %}
+            <div class="card">
+                <p>There were too many changes, or direct queries, to keep them all: this page is about the first ones.</p>
+            </div>
+        {% endif %}
+
+        {% if collector.notAudited is not empty %}
+            <h3>Changes not audited</h3>
+            {{ _self.changes(collector.notAudited, true) }}
+            <p class="help">The checks of the whole configuration: <code>php bin/console audit:doctor</code>, or <code>php bin/console audit:doctor "App\Entity\Post"</code> for one entity.</p>
+        {% endif %}
+
+        {% if collector.directWrites is not empty %}
+            <h3>Direct queries on audited tables, not audited</h3>
+            <p class="help">Only the changes made by a flush of the entity manager are audited: not a DQL <code>UPDATE</code> or <code>DELETE</code>, nor a statement run on the connection.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Entity</th>
+                        <th scope="col">Connection</th>
+                        <th scope="col">Statement</th>
+                        <th scope="col">Runs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for write in collector.directWrites %}
+                        <tr class="status-warning">
+                            <td class="font-normal">{{ write.class|abbr_class }}</td>
+                            <td class="font-normal">{{ write.connection }}</td>
+                            <td><code>{{ write.sql }}</code></td>
+                            <td class="font-normal">{{ write.count }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+
+        {% if collector.audited is not empty %}
+            <h3>Audited changes</h3>
+            {{ _self.changes(collector.audited, false) }}
+        {% endif %}
+    {% endif %}
+{% endblock %}
+
+{% macro changes(changes, with_reason) %}
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Change</th>
+                <th scope="col">Entity</th>
+                <th scope="col">Fields</th>
+                <th scope="col">{{ with_reason ? 'Why it is not audited' : 'Entries' }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for change in changes %}
+                <tr class="{{ change.suspicious ? 'status-warning' : '' }}">
+                    <td class="font-normal nowrap">{{ change.type }}</td>
+                    <td class="font-normal nowrap">{{ change.class|abbr_class }}{% if change.id is not null %} <span class="text-muted">#{{ change.id }}</span>{% endif %}</td>
+                    <td class="font-normal">
+                        {%- set audited_fields = change.fields|filter(reason => reason is null)|keys -%}
+                        {{- audited_fields|join(', ') -}}
+                        {%- if change.targets is not empty %}: {{ change.targets|join(', ') }}{% endif -%}
+                        {%- for field, reason in change.fields|filter(reason => reason is not null) -%}
+                            <div class="text-muted"><del>{{ field }}</del>: {{ reason }}</div>
+                        {%- endfor -%}
+                    </td>
+                    <td class="font-normal">{{ with_reason ? change.reason : change.entries }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endmacro %}

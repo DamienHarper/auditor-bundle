@@ -68,3 +68,17 @@ when@easyadmin:
                     access_log: true
                     revert_role: ROLE_REVERT
                     easyadmin_dashboard: DH\AuditorBundle\Tests\App\EasyAdmin\DashboardController
+
+# environment of the tests of the panel of the profiler (tests/Profiler/)
+when@profiler:
+    dh_auditor:
+        providers:
+            doctrine:
+                entities:
+                    DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author: ~
+                    DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag: ~
+                    DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post:
+                        ignored_columns:
+                            - 'body'
+                    DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Comment:
+                        enabled: false

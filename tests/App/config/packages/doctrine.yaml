@@ -53,3 +53,24 @@ when@assertions:
                             type: attribute
                             dir: '%kernel.project_dir%/../Fixtures/Assertions'
                             prefix: 'DH\AuditorBundle\Tests\Fixtures\Assertions'
+
+# environment of the tests of the panel of the profiler (tests/Profiler/): entities that are not audited, one of them on
+# an entity manager that is not audited either
+when@profiler:
+    doctrine:
+        orm:
+            entity_managers:
+                default:
+                    mappings:
+                        Profiler:
+                            is_bundle: false
+                            type: attribute
+                            dir: '%kernel.project_dir%/../Fixtures/Profiler/Main'
+                            prefix: 'DH\AuditorBundle\Tests\Fixtures\Profiler\Main'
+                audits:
+                    mappings:
+                        ProfilerOther:
+                            is_bundle: false
+                            type: attribute
+                            dir: '%kernel.project_dir%/../Fixtures/Profiler/Other'
+                            prefix: 'DH\AuditorBundle\Tests\Fixtures\Profiler\Other'
