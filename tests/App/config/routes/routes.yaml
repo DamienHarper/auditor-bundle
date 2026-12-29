@@ -7,10 +7,12 @@ when@easyadmin:
         resource: .
         type: easyadmin.routes
 
-when@profiler:
+when@profiler: &profiler
     web_profiler:
         resource: '@WebProfilerBundle/Resources/config/routing/profiler.php'
         prefix: /_profiler
     web_profiler_wdt:
         resource: '@WebProfilerBundle/Resources/config/routing/wdt.php'
         prefix: /_wdt
+
+when@profiler_audit: *profiler

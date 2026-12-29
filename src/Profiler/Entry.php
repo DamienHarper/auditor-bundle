@@ -27,6 +27,9 @@ final readonly class Entry
     /** Label of the target of an association. */
     public ?string $target;
 
+    /** Written for a direct query (`direct_queries: 'audit'`). */
+    public bool $direct;
+
     public function __construct(public LifecycleEvent $event)
     {
         $payload = $event->getPayload();
@@ -36,6 +39,7 @@ final readonly class Entry
 
         $diffs = \is_string($payload['diffs']) ? json_decode($payload['diffs'], true) : $payload['diffs'];
         $diffs = \is_array($diffs) ? $diffs : [];
+        $this->direct = true === ($diffs['direct'] ?? null);
         $target = \is_array($diffs['target'] ?? null) ? $diffs['target'] : null;
         if (null === $target) {
             $this->fields = array_map(strval(...), array_keys(\is_array($diffs['changes'] ?? null) ? $diffs['changes'] : []));
@@ -82,6 +86,7 @@ final readonly class Entry
             'outcome' => $outcome->value,
             'reason' => $outcome->describe(),
             'suspicious' => $outcome->isSuspicious(),
+            'direct' => $this->direct,
         ];
     }
 

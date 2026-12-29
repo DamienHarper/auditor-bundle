@@ -32,11 +32,16 @@ nothing to configure. It lists:
 - **The changes not audited**, with the reason: the entity is not audited, none of the changed fields is, the
   transaction was rolled back, a listener of `LifecycleEvent` stopped the entry…
 - **The direct queries** on the tables of the audited entities: DQL `UPDATE` and `DELETE`, statements run on the
-  connection. auditor only sees the changes made by a flush, so these are never audited.
+  connection, with the reason they are not audited. By default auditor only sees the changes made by a flush; with
+  [`direct_queries: audit`](configuration/index.md#direct_queries-direct_queries_max_rows-direct_queries_unsupported)
+  their `UPDATE` and `DELETE` statements are audited, and listed apart (**Direct queries audited**, with the number of
+  rows changed), and their entries are marked as a direct query among the audited changes. A statement that the
+  provider refused (`direct_queries_unsupported: throw`) did not run, and is not listed.
 - **The audited changes**, with the fields left out of the entry and the reason.
 
 The toolbar shows the number of audit entries. It turns yellow when something is probably missing by mistake: an audited
-entity on an entity manager that is not in `auditing_services`, a direct query, or an entry that nothing explains. An
+entity on an entity manager that is not in `auditing_services`, a direct query not audited, or an entry that nothing
+explains. An
 entity that the configuration leaves out is listed, without a warning.
 
 A console command has a profile too when it runs with `--profile`.
@@ -44,10 +49,15 @@ A console command has a profile too when it runs with `--profile`.
 > [!NOTE]
 > - The values are not shown, only the names of the changed fields. The direct queries are shown as they are written,
 >   without their parameters.
-> - A direct query is recognized by its first words (`INSERT INTO`, `UPDATE`, `DELETE FROM`): not a `TRUNCATE`, nor a
->   statement that begins with a `WITH` clause. A statement run by a listener during a flush is taken for a part of it.
+> - A direct query is recognized by its first words (`INSERT INTO`, `UPDATE`, `DELETE FROM`): a `TRUNCATE`, or a
+>   statement that begins with a `WITH` clause, is listed only when `direct_queries` (`warn` or `audit`) tells of it. A
+>   statement run by a listener during a flush is taken for a part of it (the provider audits it with
+>   `direct_queries: audit`, the panel does not list it).
+> - What the provider did with a direct query is read from its `DirectQueryEvent`, matched by connection and SQL: a
+>   middleware that rewrites the SQL between the panel and the provider leaves them unmatched, and the query is listed
+>   as not audited. "Audited" means that its changes are recorded: their entries are written at the commit.
 > - The panel keeps the first 1,000 changes and the first 1,000 direct queries of a request, and says when there were
->   more.
+>   more. The runs of one query are counted on one line.
 > - Nothing is recorded, nor registered, without debug mode.
 
 ## 💡 Usual Reasons
