@@ -6,14 +6,11 @@ namespace DH\AuditorBundle\Tests\Profiler;
 
 use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
-use DH\AuditorBundle\Profiler\AuditorDataCollector;
 use DH\AuditorBundle\Profiler\ChangeRecorder;
 use DH\AuditorBundle\Tests\Fixtures\Profiler\Main\Draft;
 use DH\AuditorBundle\Tests\Fixtures\Profiler\Other\Invoice;
 use PHPUnit\Framework\Attributes\Small;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\HttpKernel\Profiler\Profile;
 
 /**
  * @internal
@@ -101,42 +98,5 @@ final class ProfilerPanelTest extends ProfilerTestCase
     public function testToolbarWithoutChange(): void
     {
         $this->assertCount(0, $this->toolbar()->filter('.sf-toolbar-block-dh_auditor'));
-    }
-
-    private function profile(string $query): Crawler
-    {
-        [$client, $token] = $this->request();
-        $crawler = $client->request('GET', '/_profiler/'.$token.'?'.$query);
-        self::assertResponseIsSuccessful();
-
-        return $crawler;
-    }
-
-    private function toolbar(): Crawler
-    {
-        [$client, $token] = $this->request();
-        $crawler = $client->request('GET', '/_wdt/'.$token);
-        self::assertResponseIsSuccessful();
-
-        return $crawler;
-    }
-
-    /**
-     * A request handled by the kernel that ran the flushes of the test: its profile has them.
-     *
-     * @return array{KernelBrowser, string}
-     */
-    private function request(): array
-    {
-        $client = self::getContainer()->get('test.client');
-        $this->assertInstanceOf(KernelBrowser::class, $client);
-        self::getClient($client);
-        $client->request('GET', '/nowhere');
-        $profile = $client->getProfile();
-        $this->assertNotFalse($profile);
-        $this->assertInstanceOf(Profile::class, $profile);
-        $this->assertInstanceOf(AuditorDataCollector::class, $profile->getCollector('dh_auditor'));
-
-        return [$client, $profile->getToken()];
     }
 }

@@ -10,7 +10,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * A change found in a flush: an entity inserted, updated or removed, or targets added to (removed from) one of its
  * many-to-many associations.
  *
- * @phpstan-type Row array{type: string, class: string, id: ?string, fields: array<string, ?string>, targets: list<string>, entries: int, outcome: string, reason: string, suspicious: bool}
+ * @phpstan-type Row array{type: string, class: string, id: ?string, fields: array<string, ?string>, targets: list<string>, entries: int, outcome: string, reason: string, suspicious: bool, direct: bool}
  *
  * @internal
  */
@@ -84,6 +84,7 @@ final class Change
             'outcome' => $outcome->value,
             'reason' => $this->reason ?? $outcome->describe(),
             'suspicious' => $outcome->isSuspicious(),
+            'direct' => false,
         ];
     }
 

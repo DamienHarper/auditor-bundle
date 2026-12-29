@@ -81,6 +81,9 @@ dh_auditor:
             batch_size: 0                           # > 0: multi-row INSERTs (LifecycleEvent payload then has no "id")
             compression: false                      # MariaDB only: JSON COMPRESSED diffs/extra_data
             skip_disabled_entities: false           # no audit table for entities disabled by configuration
+            direct_queries: ignore                  # UPDATE/DELETE/INSERT outside of a flush (DQL, SQL): 'warn' logs (after, if rows changed), 'audit' audits ("direct": true, SQL badge); per entity too: entities.<FQCN>.direct_queries or #[Auditable(directQueries:)]
+            direct_queries_max_rows: 1000           # with 'audit': more rows changed = cannot be audited
+            direct_queries_unsupported: throw       # with 'audit': 'throw' (UnauditableQueryException) or 'log' (runs unaudited)
             integrity:                              # or just `integrity: true`; hash chain of the audit tables, off by default
                 enabled: false
                 signing_key: ~                      # base64 Ed25519 secret key of the checkpoints (audit:integrity:keygen), e.g. '%env(AUDIT_SIGNING_KEY)%'
@@ -351,7 +354,7 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 |---|---|
 | `audit:schema:update` | Create/update audit tables (`--dump-sql`, `--force`); refuses legacy v1 tables |
 | `audit:schema:migrate` | Convert 7.x (schema v1) audit tables to v2 (`--dump-sql`, `--force`, `--convert-all`) |
-| `audit:doctor` | Tell why changes are not audited, whole setup or one entity (`entity` argument: FQCN or unique short name), read only; exits 1 on an error or when the given entity is not audited. Run it first when an entry is missing |
+| `audit:doctor` | Tell why changes are not audited, whole setup or one entity (`entity` argument: FQCN or unique short name), read only; exits 1 on an error or when the given entity is not audited. Run it first when an entry is missing (in debug mode, the Auditor panel of the profiler tells it per request, direct queries audited by `direct_queries: audit` listed apart) |
 | `audit:clean` | Delete old entries (`keep` argument, ISO 8601 interval, default `P12M`; entity `max_age` policies win; `--dry-run`, `--include`, `--exclude`, `--date`, `--no-confirm`) |
 | `audit:export` | Export entries (`entity` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
 | `audit:revert` | Revert whole actions (transaction ids, or `--agent-run` for everything a run of an AI agent changed): `--dry-run`, `--conflict=refuse\|skip\|overwrite`, `--no-confirm` |

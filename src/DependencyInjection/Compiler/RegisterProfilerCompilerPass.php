@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\DependencyInjection\Compiler;
 
 use DH\Auditor\Event\LifecycleEvent;
+use DH\Auditor\Provider\Doctrine\Auditing\DirectQuery\DirectQueryEvent;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\AuditorBundle\Profiler\AuditorDataCollector;
 use DH\AuditorBundle\Profiler\ChangeRecorder;
@@ -44,6 +45,7 @@ final class RegisterProfilerCompilerPass implements CompilerPassInterface
             ->addTag('doctrine.event_listener', ['event' => Events::onFlush, 'priority' => ChangeRecorder::ON_FLUSH_PRIORITY])
             ->addTag('doctrine.event_listener', ['event' => Events::postFlush, 'priority' => ChangeRecorder::POST_FLUSH_PRIORITY])
             ->addTag('kernel.event_listener', ['event' => LifecycleEvent::class, 'method' => 'onLifecycleEvent', 'priority' => PHP_INT_MAX])
+            ->addTag('kernel.event_listener', ['event' => DirectQueryEvent::class, 'method' => 'onDirectQuery'])
             ->addTag('kernel.reset', ['method' => 'reset'])
         ;
 

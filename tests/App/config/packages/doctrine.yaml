@@ -56,7 +56,7 @@ when@assertions:
 
 # environment of the tests of the panel of the profiler (tests/Profiler/): entities that are not audited, one of them on
 # an entity manager that is not audited either
-when@profiler:
+when@profiler: &profiler
     doctrine:
         orm:
             entity_managers:
@@ -74,3 +74,5 @@ when@profiler:
                             type: attribute
                             dir: '%kernel.project_dir%/../Fixtures/Profiler/Other'
                             prefix: 'DH\AuditorBundle\Tests\Fixtures\Profiler\Other'
+
+when@profiler_audit: *profiler

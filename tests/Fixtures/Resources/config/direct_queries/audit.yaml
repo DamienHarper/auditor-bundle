@@ -1,0 +1,6 @@
+dh_auditor:
+    providers:
+        doctrine:
+            direct_queries: audit
+            entities:
+                DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag: ~

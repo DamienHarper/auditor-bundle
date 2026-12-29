@@ -6,6 +6,8 @@ namespace DH\AuditorBundle\Tests\Profiler;
 
 use DH\Auditor\Auditor;
 use DH\Auditor\Event\LifecycleEvent;
+use DH\Auditor\Provider\Doctrine\Auditing\DirectQuery\DirectQueryEvent;
+use DH\Auditor\Provider\Doctrine\Auditing\DirectQuery\DirectQueryOutcome;
 use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
@@ -21,6 +23,7 @@ use DH\AuditorBundle\Tests\Fixtures\Profiler\Other\Parcel;
 use DH\AuditorBundle\Tests\Fixtures\Profiler\Other\Refund;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\EventManager;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManager;
@@ -561,6 +564,121 @@ final class AuditorDataCollectorTest extends ProfilerTestCase
         $this->assertSame([1, 2, 1], array_column($writes, 'count'));
         $this->assertStringStartsWith('UPDATE post SET title =', $writes[0]['sql']);
         $this->assertSame('DELETE FROM "post"', $writes[2]['sql']);
+        $this->assertSame([0, 0, 0], array_column($writes, 'audited'));
+        $this->assertSame('"direct_queries" is "ignore": only the changes made by a flush are audited', $writes[0]['reason']);
+        $this->assertSame([], $collector->getAuditedDirectWrites());
+    }
+
+    /**
+     * The provider tells what became of each direct query it saw (DirectQueryEvent), before the middleware sees it run.
+     */
+    public function testWhatTheProviderToldOfTheDirectQueries(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $run = function (string $sql, ?DirectQueryOutcome $outcome, ?string $reason = null, int $changes = 0) use ($connection): void {
+            if ($outcome instanceof DirectQueryOutcome) {
+                $this->dispatcher()->dispatch(new DirectQueryEvent($connection, $sql, 'post', [Post::class], $outcome, $reason, $changes));
+            }
+
+            $connection->executeStatement($sql);
+        };
+
+        $run("UPDATE post SET title = 'reported'", DirectQueryOutcome::Reported);
+        $run("UPDATE post SET title = 'unsupported'", DirectQueryOutcome::NotAudited, 'it is not supported');
+        $run("UPDATE post SET title = 'once'", DirectQueryOutcome::Audited, null, 2);
+        $run("UPDATE post SET title = 'once'", null);
+        $run("UPDATE post SET title = 'audited'", DirectQueryOutcome::Audited, null, 3);
+        // told for another connection
+        $this->dispatcher()->dispatch(new DirectQueryEvent($this->otherEntityManager->getConnection(), "UPDATE post SET title = 'other'", 'post', [Post::class], DirectQueryOutcome::Audited));
+        $run("UPDATE post SET title = 'other'", null);
+
+        $collector = $this->collector();
+
+        $this->assertSame([
+            "UPDATE post SET title = 'reported'" => 'reported by a warning ("direct_queries" is "warn")',
+            "UPDATE post SET title = 'unsupported'" => 'run without audit, it is not supported ("direct_queries_unsupported" is "log")',
+            "UPDATE post SET title = 'once'" => '1 of 2 runs audited; "direct_queries" is "ignore": only the changes made by a flush are audited',
+            "UPDATE post SET title = 'other'" => '"direct_queries" is "ignore": only the changes made by a flush are audited',
+        ], array_column($collector->getDirectWrites(), 'reason', 'sql'));
+        $audited = $collector->getAuditedDirectWrites();
+        $this->assertCount(1, $audited);
+        $this->assertSame(["UPDATE post SET title = 'audited'", 1, 1, 3], [$audited[0]['sql'], $audited[0]['count'], $audited[0]['audited'], $audited[0]['changes']]);
+        $this->assertFalse($collector->isEmpty());
+
+        $this->recorder()->reset();
+        $this->dispatcher()->dispatch(new DirectQueryEvent($connection, "UPDATE post SET title = 'forgotten'", 'post', [Post::class], DirectQueryOutcome::Audited));
+        $this->recorder()->reset();
+        $connection->executeStatement("UPDATE post SET title = 'forgotten'");
+        $this->assertSame([0], array_column($this->collector()->getDirectWrites(), 'audited'), 'What was told is forgotten at the reset.');
+    }
+
+    /**
+     * The statements the middleware does not take for writes are told by the provider alone.
+     */
+    public function testADirectQueryToldByTheProviderAlone(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $this->dispatcher()->dispatch(new DirectQueryEvent($connection, 'TRUNCATE post', 'post', [Post::class], DirectQueryOutcome::NotAudited, 'TRUNCATE is not audited'));
+        $connection->beginTransaction();
+        $this->dispatcher()->dispatch(new DirectQueryEvent($connection, "WITH c AS (SELECT 1) UPDATE post SET title = 'x'", 'post', [Post::class], DirectQueryOutcome::Reported));
+        $this->dispatcher()->dispatch(new DirectQueryEvent($connection, "WITH c AS (SELECT 1) UPDATE post SET title = 'x'", 'post', [Post::class], DirectQueryOutcome::Reported));
+        $connection->commit();
+
+        $writes = $this->collector()->getDirectWrites();
+
+        $this->assertSame(['TRUNCATE post', "WITH c AS (SELECT 1) UPDATE post SET title = 'x'"], array_column($writes, 'sql'));
+        $this->assertSame([1, 2], array_column($writes, 'count'));
+        $this->assertSame('run without audit, TRUNCATE is not audited ("direct_queries_unsupported" is "log")', $writes[0]['reason']);
+        $this->assertSame('reported by a warning ("direct_queries" is "warn")', $writes[1]['reason']);
+    }
+
+    /**
+     * A statement run by a listener during a flush is taken for a part of it, whatever the provider tells of it.
+     */
+    public function testADirectQueryToldDuringAFlush(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $dispatcher = $this->dispatcher();
+        $listener = new readonly class($dispatcher, $connection) {
+            public function __construct(private EventDispatcherInterface $dispatcher, private Connection $connection) {}
+
+            public function postPersist(): void
+            {
+                $this->dispatcher->dispatch(new DirectQueryEvent($this->connection, 'TRUNCATE tag', 'tag', [Tag::class], DirectQueryOutcome::NotAudited, 'TRUNCATE is not audited'));
+            }
+        };
+        $this->entityManager->getEventManager()->addEventListener(Events::postPersist, $listener);
+        $this->persistPost();
+        $this->entityManager->flush();
+        $this->entityManager->getEventManager()->removeEventListener(Events::postPersist, $listener);
+
+        $this->assertSame([], $this->collector()->getDirectWrites());
+    }
+
+    /**
+     * What the provider told is matched with the next write of the connection only.
+     */
+    public function testWhatIsToldIsForgottenAtTheNextWrite(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $this->dispatcher()->dispatch(new DirectQueryEvent($connection, "UPDATE post SET title = 'rewritten'", 'post', [Post::class], DirectQueryOutcome::Audited));
+        $connection->executeQuery('SELECT 1');
+        $connection->executeStatement("UPDATE post SET title = 'another'");
+        $connection->executeStatement("UPDATE post SET title = 'rewritten'");
+
+        $this->assertSame([0, 0], array_column($this->collector()->getDirectWrites(), 'audited'));
+    }
+
+    public function testAnAuditedDirectQueryIsNotEmpty(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $this->dispatcher()->dispatch(new DirectQueryEvent($connection, "UPDATE post SET title = 'x'", 'post', [Post::class], DirectQueryOutcome::Audited));
+        $connection->executeStatement("UPDATE post SET title = 'x'");
+
+        $collector = $this->collector();
+        $this->assertSame([], $collector->getDirectWrites());
+        $this->assertFalse($collector->isSuspicious());
+        $this->assertFalse($collector->isEmpty());
     }
 
     public function testDirectWriteNotCommittedYet(): void
@@ -654,6 +772,16 @@ final class AuditorDataCollectorTest extends ProfilerTestCase
         $this->persistPost();
         $this->entityManager->flush();
         $this->assertSame(1, $this->collector()->getEntryCount());
+    }
+
+    private function dispatcher(): EventDispatcherInterface
+    {
+        $auditor = self::getContainer()->get(Auditor::class);
+        $this->assertInstanceOf(Auditor::class, $auditor);
+        $dispatcher = $auditor->getEventDispatcher();
+        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+
+        return $dispatcher;
     }
 
     private function recorder(): ChangeRecorder

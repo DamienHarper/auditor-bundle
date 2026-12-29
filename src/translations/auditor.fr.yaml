@@ -147,6 +147,8 @@ audit:
       messenger: 'Un gestionnaire de message Messenger'
       agent: 'Un outil appelé par un agent IA, pour l’utilisateur de l’action'
       system: 'Ni pare-feu, ni commande, ni message : un script, une tâche planifiée, une requête hors de tout pare-feu…'
+    direct: 'SQL'
+    direct_help: 'Modifié par une requête UPDATE, DELETE ou INSERT exécutée hors de l’ORM (DQL ou SQL), enregistrée par l’option direct_queries'
   action:
     title: 'Action du %date%'
     previous: '‹ Action précédente'
