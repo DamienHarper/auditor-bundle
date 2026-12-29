@@ -39,7 +39,7 @@ The viewer registers these routes:
 | `dh_auditor_list_audits`             | `/audit`                           | List all audited entities           |
 | `dh_auditor_show_entity_stream`      | `/audit/{entity}/{id?}`            | Entity audit stream                 |
 | `dh_auditor_show_transaction_stream` | `/audit/transaction/{hash}`        | Transaction details                 |
-| `dh_auditor_revert_transaction`      | `/audit/transaction/{hash}/revert` | Revert of an action, when [`revert_role`](#️-reverting-an-action) is set |
+| `dh_auditor_revert_transaction`      | `/audit/transaction/{hash}/revert` | Revert of an action, when [`revert_role`](#-reverting-an-action) is set |
 | `dh_auditor_show_user_stream`        | `/audit/user/{id}`                 | Activity timeline of one user       |
 | `dh_auditor_select_revisions`        | `/audit/{entity}/{id}/revisions`   | Pick two revisions of an object     |
 | `dh_auditor_compare_revisions`       | `/audit/{entity}/{id}/compare`     | Compare two revisions of an object  |
@@ -154,7 +154,7 @@ With the cache disabled, or with a `read_scope`, they are read on every page loa
 One action: its phrase, the list of what it did, then every entry it wrote (up to 200), with its table and id, raw
 fields and values, the transaction (and the date of its ULID), the blame and the raw diffs, which can be copied as
 JSON. Opened from the history of an object (`?root=App\Entity\Post:42`), it links to the previous and next
-actions of that history. The users allowed to [revert actions](#️-reverting-an-action) have a button for it.
+actions of that history. The users allowed to [revert actions](#-reverting-an-action) have a button for it.
 
 ### Actions of a User (`/audit/user/{id}`)
 
@@ -173,7 +173,7 @@ From the history of an object, **Compare two states** lists its revisions: pick 
 object before and after the changes made between them, field by field. The page links to the previous and next
 revisions, so that the comparison can be moved along the history.
 
-## ↩️ Reverting an Action
+## ⏪ Reverting an Action
 
 The page of an action can revert it: the objects it created are deleted, the ones it deleted are created again, the
 fields and the many-to-many links it changed are put back, all of it or nothing. This is off by default, because the
