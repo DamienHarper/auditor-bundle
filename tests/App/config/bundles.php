@@ -27,5 +27,5 @@ return [
     // environment of the tests of the EasyAdmin integration (tests/EasyAdmin/)
     EasyAdminBundle::class => ['easyadmin' => true],
     // environment of the tests of the panel of the profiler (tests/Profiler/)
-    WebProfilerBundle::class => ['profiler' => true],
+    WebProfilerBundle::class => ['profiler' => true, 'profiler_audit' => true],
 ];

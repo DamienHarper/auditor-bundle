@@ -18,7 +18,7 @@ use Symfony\Component\HttpKernel\DataCollector\LateDataCollectorInterface;
  *
  * @phpstan-import-type Row from Change
  *
- * @phpstan-type Write array{connection: string, class: string, sql: string, count: int}
+ * @phpstan-type Write array{connection: string, class: string, sql: string, count: int, audited: int, changes: int, reason: ?string}
  *
  * @internal
  */
@@ -55,10 +55,11 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
         usort($notAudited, static fn (array $a, array $b): int => $b['suspicious'] <=> $a['suspicious']);
 
         $writes = [];
+        $auditedWrites = [];
         $failure = $this->recorder->getFailure();
 
         try {
-            $writes = $this->directWrites();
+            [$writes, $auditedWrites] = $this->directWrites();
         } catch (\Throwable $throwable) {
             // an invalid configuration, maybe: the profile must be saved nevertheless
             $failure ??= $throwable->getMessage();
@@ -68,6 +69,7 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
             'audited' => $audited,
             'not_audited' => $notAudited,
             'direct_writes' => $writes,
+            'audited_direct_writes' => $auditedWrites,
             'truncated' => $this->recorder->isTruncated(),
             'failure' => $failure,
         ];
@@ -92,13 +94,25 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
     }
 
     /**
-     * Statements run outside of a flush on the tables of the audited entities.
+     * Statements run outside of a flush on the tables of the audited entities, whose changes are not audited, or not
+     * at each run, with the reason.
      *
      * @return list<Write>
      */
     public function getDirectWrites(): array
     {
         return $this->data['direct_writes'] ?? []; // @phpstan-ignore return.type
+    }
+
+    /**
+     * Statements run outside of a flush on the tables of the audited entities, whose changes are audited at each run
+     * (`direct_queries: 'audit'`).
+     *
+     * @return list<Write>
+     */
+    public function getAuditedDirectWrites(): array
+    {
+        return $this->data['audited_direct_writes'] ?? []; // @phpstan-ignore return.type
     }
 
     public function isTruncated(): bool
@@ -129,7 +143,7 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
 
     public function isEmpty(): bool
     {
-        return null === $this->getFailure() && !$this->isTruncated() && [] === $this->getAudited() && [] === $this->getNotAudited() && [] === $this->getDirectWrites();
+        return null === $this->getFailure() && !$this->isTruncated() && [] === $this->getAudited() && [] === $this->getNotAudited() && [] === $this->getDirectWrites() && [] === $this->getAuditedDirectWrites();
     }
 
     #[\Override]
@@ -145,13 +159,13 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
     }
 
     /**
-     * @return list<Write>
+     * @return array{list<Write>, list<Write>} the ones not audited at each run, and the others
      */
     private function directWrites(): array
     {
         $recorded = $this->recorder->getDirectWrites();
         if ([] === $recorded) {
-            return [];
+            return [[], []];
         }
 
         $tables = $this->auditedTables();
@@ -160,12 +174,52 @@ final class AuditorDataCollector extends AbstractDataCollector implements LateDa
             $class = $tables[$write->connectionName][$write->table] ?? null;
             if (null !== $class) {
                 $key = $write->connectionName."\0".$write->sql;
-                $writes[$key] ??= ['connection' => $write->connectionName, 'class' => $class, 'sql' => $write->sql, 'count' => 0];
+                $writes[$key] ??= ['connection' => $write->connectionName, 'class' => $class, 'sql' => $write->sql, 'count' => 0, 'audited' => 0, 'reported' => 0, 'not_audited' => 0, 'changes' => 0, 'unsupported' => null];
                 $writes[$key]['count'] += $write->count;
+                $writes[$key]['audited'] += $write->audited;
+                $writes[$key]['reported'] += $write->reported;
+                $writes[$key]['not_audited'] += $write->notAudited;
+                $writes[$key]['changes'] += $write->changes;
+                $writes[$key]['unsupported'] ??= $write->reason;
             }
         }
 
-        return array_values($writes);
+        $configuration = ($this->provider)()->getConfiguration();
+        \assert($configuration instanceof Configuration);
+        $mode = $configuration->getDirectQueries();
+
+        $notAudited = [];
+        $audited = [];
+        foreach ($writes as $write) {
+            $row = ['connection' => $write['connection'], 'class' => $write['class'], 'sql' => $write['sql'], 'count' => $write['count'], 'audited' => $write['audited'], 'changes' => $write['changes'], 'reason' => null];
+            if ($write['audited'] >= $write['count']) {
+                $audited[] = $row;
+
+                continue;
+            }
+
+            $reasons = [];
+            if ($write['reported'] > 0) {
+                $reasons[] = 'reported by a warning ("direct_queries" is "warn")';
+            }
+
+            if ($write['not_audited'] > 0) {
+                $reasons[] = 'run without audit, '.($write['unsupported'] ?? 'it cannot be audited').' ("direct_queries_unsupported" is "log")';
+            }
+
+            if ($write['count'] > $write['audited'] + $write['reported'] + $write['not_audited']) {
+                $reasons[] = match (true) {
+                    Configuration::DIRECT_QUERIES_IGNORE === $mode => '"direct_queries" is "ignore": only the changes made by a flush are audited',
+                    WriteStatement::isInsert($write['sql']) => 'an INSERT statement is not audited, even with "direct_queries"',
+                    default => 'not seen by "direct_queries" (see the limits of its detection)',
+                };
+            }
+
+            $row['reason'] = ($write['audited'] > 0 ? \sprintf('%d of %d runs audited; ', $write['audited'], $write['count']) : '').implode('; ', $reasons);
+            $notAudited[] = $row;
+        }
+
+        return [$notAudited, $audited];
     }
 
     /**

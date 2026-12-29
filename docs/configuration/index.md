@@ -589,6 +589,8 @@ The bundle builds the provider at the first statement that may be an `UPDATE` or
 before (a request that only runs SQL), so that the statement is seen. In the viewer, the actions of such statements
 carry an `SQL` badge, and their phrase, in text (the revisions list, the MCP server), ends with "(SQL statement run
 outside of the ORM)".
+In debug mode, the Auditor panel of the profiler lists the direct queries audited apart from the others, and says
+why the others are not ([The Panel of the Profiler](../troubleshooting.md#-the-panel-of-the-profiler)).
 
 > [!WARNING]
 > These options cost a look at each statement of the connection, and `audit` one or two reads per direct statement on

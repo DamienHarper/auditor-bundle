@@ -7,6 +7,7 @@ namespace DH\AuditorBundle\Profiler;
 use DH\Auditor\Attribute\Auditable;
 use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\Provider\Doctrine\Auditing\DBAL\Middleware\AuditorDriver;
+use DH\Auditor\Provider\Doctrine\Auditing\DirectQuery\DirectQueryEvent;
 use DH\Auditor\Provider\Doctrine\Auditing\NotAuditedReason;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Helper\DoctrineHelper;
@@ -68,6 +69,12 @@ final class ChangeRecorder implements ResetInterface
     /** @var array<string, array<string, DirectWrite>> latest direct writes of each connection, by statement */
     private array $latestWrites = [];
 
+    /** @var array<string, array<string, DirectWrite>> direct writes settled, by connection and statement */
+    private array $settledWrites = [];
+
+    /** @var array<int, true> direct writes recorded past the limit, as runs of a statement already listed */
+    private array $uncountedWrites = [];
+
     /** @var list<Row> changes and entries whose outcome is known */
     private array $rows = [];
 
@@ -76,6 +83,14 @@ final class ChangeRecorder implements ResetInterface
 
     /** @var list<DirectWrite> */
     private array $directWrites = [];
+
+    /**
+     * What the provider told of the statements it has just run, until the middleware sees them run: it is dispatched
+     * before, from inside the auditor middleware.
+     *
+     * @var array<string, array<string, list<DirectQueryEvent>>> by connection name and statement
+     */
+    private array $directQueries = [];
 
     private int $count = 0;
 
@@ -137,6 +152,26 @@ final class ChangeRecorder implements ResetInterface
         $this->record(array_key_last($this->transactions), $entry);
     }
 
+    public function onDirectQuery(DirectQueryEvent $event): void
+    {
+        $connectionName = $this->connectionName($event->connection);
+        if (null === $connectionName) {
+            return;
+        }
+
+        // a statement that does not start like a write (TRUNCATE, WITH …) is not seen by the middleware: told by the
+        // provider alone
+        if (null === WriteStatement::table($event->sql)) {
+            if (!isset($this->flushing[$connectionName])) {
+                $this->recordWrite($connectionName, $event->table, $event->sql, $event);
+            }
+
+            return;
+        }
+
+        $this->directQueries[$connectionName][$event->sql][] = $event;
+    }
+
     public function recordBegin(string $connectionName): void
     {
         unset($this->transactions[$connectionName], $this->latestWrites[$connectionName]);
@@ -165,25 +200,13 @@ final class ChangeRecorder implements ResetInterface
             return;
         }
 
-        if (isset($this->flushing[$connectionName])) {
-            return;
-        }
-
-        if (isset($this->latestWrites[$connectionName][$sql])) {
-            ++$this->latestWrites[$connectionName][$sql]->count;
-
-            return;
-        }
-
         $table = WriteStatement::table($sql);
-        if (null === $table) {
+        $event = $this->takeDirectQuery($connectionName, $sql, null !== $table);
+        if (null === $table || isset($this->flushing[$connectionName])) {
             return;
         }
 
-        $write = new DirectWrite($connectionName, $table, $sql);
-        if ($this->record(isset($this->transactions[$connectionName]) ? $connectionName : null, $write)) {
-            $this->latestWrites[$connectionName][$sql] = $write;
-        }
+        $this->recordWrite($connectionName, $table, $sql, $event);
     }
 
     /**
@@ -253,9 +276,12 @@ final class ChangeRecorder implements ResetInterface
         $this->transactions = [];
         $this->changesByEntity = [];
         $this->latestWrites = [];
+        $this->settledWrites = [];
+        $this->uncountedWrites = [];
         $this->rows = [];
         $this->looseEntries = [];
         $this->directWrites = [];
+        $this->directQueries = [];
         $this->count = 0;
         $this->writeCount = 0;
         $this->isTruncated = false;
@@ -393,11 +419,17 @@ final class ChangeRecorder implements ResetInterface
     {
         // the direct writes are counted apart: those on the tables that are not audited must not hide the changes
         $isWrite = $record instanceof DirectWrite;
-        if ($this->isFull($isWrite ? $this->writeCount : $this->count)) {
+        // a run of a statement already listed is added to its line, past the limit too
+        $isListed = $isWrite && isset($this->settledWrites[$record->connectionName][$record->sql]);
+        if (!$isListed && $this->isFull($isWrite ? $this->writeCount : $this->count)) {
             return false;
         }
 
-        $isWrite ? ++$this->writeCount : ++$this->count;
+        if ($isListed) {
+            $this->uncountedWrites[spl_object_id($record)] = true;
+        } else {
+            $isWrite ? ++$this->writeCount : ++$this->count;
+        }
         if (null !== $connectionName) {
             $this->pending[$connectionName][] = $record;
         } elseif ($record instanceof Entry) {
@@ -407,6 +439,44 @@ final class ChangeRecorder implements ResetInterface
         }
 
         return true;
+    }
+
+    /**
+     * What the provider told of the statement that has just run. It is dispatched right before the middleware sees
+     * the statement: once a write is seen, what was told before it of the connection is forgotten (a statement whose
+     * SQL another middleware rewrote, a listener that failed).
+     */
+    private function takeDirectQuery(string $connectionName, string $sql, bool $isWrite): ?DirectQueryEvent
+    {
+        $event = $this->directQueries[$connectionName][$sql][0] ?? null;
+        if ($isWrite) {
+            unset($this->directQueries[$connectionName]);
+        }
+
+        return $event;
+    }
+
+    private function recordWrite(string $connectionName, string $table, string $sql, ?DirectQueryEvent $event): void
+    {
+        $isInTransaction = isset($this->transactions[$connectionName]);
+        $write = $this->latestWrites[$connectionName][$sql] ?? null;
+        if ($isInTransaction && $write instanceof DirectWrite) {
+            ++$write->count;
+            if ($event instanceof DirectQueryEvent) {
+                $write->tell($event);
+            }
+
+            return;
+        }
+
+        $write = new DirectWrite($connectionName, $table, $sql);
+        if ($event instanceof DirectQueryEvent) {
+            $write->tell($event);
+        }
+
+        if ($this->record($isInTransaction ? $connectionName : null, $write) && $isInTransaction) {
+            $this->latestWrites[$connectionName][$sql] = $write;
+        }
     }
 
     private function isFull(int $count): bool
@@ -458,6 +528,25 @@ final class ChangeRecorder implements ResetInterface
     /**
      * Keeps what the profiler shows: the entities are not referenced any more.
      */
+    /**
+     * The runs of a statement are counted together, whatever the transactions they ran in (the provider runs each
+     * audited statement in a transaction of its own under autocommit): one record each.
+     */
+    private function settleWrite(DirectWrite $write): void
+    {
+        $settled = $this->settledWrites[$write->connectionName][$write->sql] ?? null;
+        if (!$settled instanceof DirectWrite) {
+            $this->directWrites[] = $this->settledWrites[$write->connectionName][$write->sql] = $write;
+
+            return;
+        }
+
+        $settled->absorb($write);
+        if (!isset($this->uncountedWrites[spl_object_id($write)])) {
+            --$this->writeCount;
+        }
+    }
+
     private function settle(Change|DirectWrite|Entry $record, bool $isCommitted): void
     {
         if ($record instanceof Change) {
@@ -473,8 +562,12 @@ final class ChangeRecorder implements ResetInterface
 
         if (!$record instanceof DirectWrite) {
             $this->rows[] = $record->toRow($isCommitted);
-        } elseif ($isCommitted) {
-            $this->directWrites[] = $record;
+        } else {
+            if ($isCommitted) {
+                $this->settleWrite($record);
+            }
+
+            unset($this->uncountedWrites[spl_object_id($record)]);
         }
     }
 

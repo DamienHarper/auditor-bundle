@@ -17,9 +17,15 @@
                 <span class="sf-toolbar-status">{{ collector.notAudited|length }}</span>
             </div>
             <div class="sf-toolbar-info-piece">
-                <b>Direct queries</b>
+                <b>Direct queries not audited</b>
                 <span class="sf-toolbar-status {{ collector.directWrites is empty ? '' : 'sf-toolbar-status-yellow' }}">{{ collector.directWrites|length }}</span>
             </div>
+            {% if collector.auditedDirectWrites is not empty %}
+                <div class="sf-toolbar-info-piece">
+                    <b>Direct queries audited</b>
+                    <span class="sf-toolbar-status">{{ collector.auditedDirectWrites|length }}</span>
+                </div>
+            {% endif %}
         {% endset %}
 
         {{ include('@WebProfiler/Profiler/toolbar_item.html.twig', {link: profiler_url, status: collector.suspicious ? 'yellow' : ''}) }}
@@ -56,8 +62,14 @@
             </div>
             <div class="metric">
                 <span class="value">{{ collector.directWrites|length }}</span>
-                <span class="label">Direct queries</span>
+                <span class="label">Direct queries not audited</span>
             </div>
+            {% if collector.auditedDirectWrites is not empty %}
+                <div class="metric">
+                    <span class="value">{{ collector.auditedDirectWrites|length }}</span>
+                    <span class="label">Direct queries audited</span>
+                </div>
+            {% endif %}
         </div>
 
         {% if collector.failure is not null %}
@@ -81,7 +93,7 @@
 
         {% if collector.directWrites is not empty %}
             <h3>Direct queries on audited tables, not audited</h3>
-            <p class="help">Only the changes made by a flush of the entity manager are audited: not a DQL <code>UPDATE</code> or <code>DELETE</code>, nor a statement run on the connection.</p>
+            <p class="help">By default, only the changes made by a flush of the entity manager are audited: not a DQL <code>UPDATE</code> or <code>DELETE</code>, nor a statement run on the connection. With <code>direct_queries: audit</code> (under <code>providers.doctrine</code>), their <code>UPDATE</code> and <code>DELETE</code> statements are audited too.</p>
             <table>
                 <thead>
                     <tr>
@@ -89,6 +101,7 @@
                         <th scope="col">Connection</th>
                         <th scope="col">Statement</th>
                         <th scope="col">Runs</th>
+                        <th scope="col">Why it is not audited</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -98,6 +111,34 @@
                             <td class="font-normal">{{ write.connection }}</td>
                             <td><code>{{ write.sql }}</code></td>
                             <td class="font-normal">{{ write.count }}</td>
+                            <td class="font-normal">{{ write.reason }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+
+        {% if collector.auditedDirectWrites is not empty %}
+            <h3>Direct queries audited</h3>
+            <p class="help">Audited by <code>direct_queries: audit</code>: each row changed has an entry, marked as a direct query, written when the database transaction is committed.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Entity</th>
+                        <th scope="col">Connection</th>
+                        <th scope="col">Statement</th>
+                        <th scope="col">Runs</th>
+                        <th scope="col">Rows changed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for write in collector.auditedDirectWrites %}
+                        <tr>
+                            <td class="font-normal">{{ write.class|abbr_class }}</td>
+                            <td class="font-normal">{{ write.connection }}</td>
+                            <td><code>{{ write.sql }}</code></td>
+                            <td class="font-normal">{{ write.count }}</td>
+                            <td class="font-normal">{{ write.changes }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -124,7 +165,7 @@
         <tbody>
             {% for change in changes %}
                 <tr class="{{ change.suspicious ? 'status-warning' : '' }}">
-                    <td class="font-normal nowrap">{{ change.type }}</td>
+                    <td class="font-normal nowrap">{{ change.type }}{% if change.direct %} <span class="text-muted">(direct query)</span>{% endif %}</td>
                     <td class="font-normal nowrap">{{ change.class|abbr_class }}{% if change.id is not null %} <span class="text-muted">#{{ change.id }}</span>{% endif %}</td>
                     <td class="font-normal">
                         {%- set audited_fields = change.fields|filter(reason => reason is null)|keys -%}

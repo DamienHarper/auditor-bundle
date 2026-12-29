@@ -72,7 +72,7 @@ when@profiler:
     dh_auditor:
         providers:
             doctrine:
-                entities:
+                entities: &profiler_entities
                     DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author: ~
                     DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag: ~
                     DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post:
@@ -80,3 +80,11 @@ when@profiler:
                             - 'body'
                     DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Comment:
                         enabled: false
+
+# the same, with direct_queries: audit
+when@profiler_audit:
+    dh_auditor:
+        providers:
+            doctrine:
+                direct_queries: audit
+                entities: *profiler_entities

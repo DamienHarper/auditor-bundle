@@ -14,7 +14,9 @@ when@easyadmin:
     form: true
 
 # environment of the tests of the panel of the profiler (tests/Profiler/)
-when@profiler:
+when@profiler: &profiler
   framework:
     profiler:
       collect: true
+
+when@profiler_audit: *profiler

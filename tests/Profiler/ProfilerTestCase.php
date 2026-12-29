@@ -11,15 +11,20 @@ use DH\AuditorBundle\Profiler\AuditorDataCollector;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpKernel\Profiler\Profile;
 
 /**
- * The "profiler" environment of the test application, with the tables of its two entity managers.
+ * The "profiler" environment of the test application (or the one of ENVIRONMENT), with the tables of its two entity managers.
  *
  * @internal
  */
 abstract class ProfilerTestCase extends WebTestCase
 {
+    protected const string ENVIRONMENT = 'profiler';
+
     protected EntityManagerInterface $entityManager;
 
     protected EntityManagerInterface $otherEntityManager;
@@ -27,7 +32,7 @@ abstract class ProfilerTestCase extends WebTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        self::bootKernel(['environment' => 'profiler']);
+        self::bootKernel(['environment' => static::ENVIRONMENT]);
 
         $this->entityManager = $this->entityManager('default');
         $this->otherEntityManager = $this->entityManager('audits');
@@ -71,6 +76,43 @@ abstract class ProfilerTestCase extends WebTestCase
         $this->entityManager->persist($post);
 
         return $post;
+    }
+
+    protected function profile(string $query): Crawler
+    {
+        [$client, $token] = $this->request();
+        $crawler = $client->request('GET', '/_profiler/'.$token.'?'.$query);
+        self::assertResponseIsSuccessful();
+
+        return $crawler;
+    }
+
+    protected function toolbar(): Crawler
+    {
+        [$client, $token] = $this->request();
+        $crawler = $client->request('GET', '/_wdt/'.$token);
+        self::assertResponseIsSuccessful();
+
+        return $crawler;
+    }
+
+    /**
+     * A request handled by the kernel that ran the flushes of the test: its profile has them.
+     *
+     * @return array{KernelBrowser, string}
+     */
+    protected function request(): array
+    {
+        $client = self::getContainer()->get('test.client');
+        $this->assertInstanceOf(KernelBrowser::class, $client);
+        self::getClient($client);
+        $client->request('GET', '/nowhere');
+        $profile = $client->getProfile();
+        $this->assertNotFalse($profile);
+        $this->assertInstanceOf(Profile::class, $profile);
+        $this->assertInstanceOf(AuditorDataCollector::class, $profile->getCollector('dh_auditor'));
+
+        return [$client, $profile->getToken()];
     }
 
     private function entityManager(string $name): EntityManagerInterface
