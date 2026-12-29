@@ -139,11 +139,13 @@ audit:
       http: 'Web'
       console: 'Kommandozeile'
       messenger: 'Messenger'
+      agent: 'KI-Agent'
       system: 'System'
     origin_help:
       http: 'Eine Webanfrage unter einer Symfony-Firewall (angemeldet oder nicht)'
       console: 'Ein Konsolenbefehl'
       messenger: 'Ein Messenger-Nachrichtenhandler'
+      agent: 'Ein von einem KI-Agenten aufgerufenes Werkzeug, für den Benutzer der Aktion'
       system: 'Weder Firewall noch Befehl noch Nachricht: ein Skript, ein geplanter Job, eine Anfrage außerhalb jeder Firewall…'
     direct: 'SQL'
     direct_help: 'Durch eine UPDATE- oder DELETE-Anweisung außerhalb des ORM geändert (DQL oder SQL), erfasst durch die Option direct_queries'

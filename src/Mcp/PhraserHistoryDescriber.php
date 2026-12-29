@@ -39,6 +39,6 @@ final readonly class PhraserHistoryDescriber implements HistoryDescriberInterfac
             return $this->phraser->author($item);
         }
 
-        return null === $item->userId || '' === $item->userId ? $this->phraser->author($item) : 'user #'.$item->userId;
+        return $this->phraser->author($item, null === $item->userId || '' === $item->userId ? null : 'user #'.$item->userId);
     }
 }

@@ -1,6 +1,7 @@
 {% extends '@DHAuditor/layout.html.twig' %}
 
-{% set name = latest ? dh_auditor_history_item(latest)|dh_auditor_author : id %}
+{% set user = latest ? dh_auditor_history_item(latest)|dh_auditor_user : null %}
+{% set name = user ?? id %}
 
 {% block title %}{{ name }} · auditor{% endblock %}
 

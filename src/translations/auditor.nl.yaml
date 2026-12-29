@@ -139,11 +139,13 @@ audit:
       http: 'Web'
       console: 'Opdrachtregel'
       messenger: 'Messenger'
+      agent: 'AI-agent'
       system: 'Systeem'
     origin_help:
       http: 'Een webverzoek onder een Symfony-firewall (aangemeld of niet)'
       console: 'Een consolecommando'
       messenger: 'Een Messenger-berichtafhandelaar'
+      agent: 'Een tool die door een AI-agent is aangeroepen, voor de gebruiker van de actie'
       system: 'Geen firewall, commando of bericht: een script, een geplande taak, een verzoek buiten elke firewall…'
     direct: 'SQL'
     direct_help: 'Gewijzigd door een UPDATE- of DELETE-statement buiten de ORM (DQL of SQL), vastgelegd door de optie direct_queries'

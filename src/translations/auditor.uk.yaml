@@ -139,11 +139,13 @@ audit:
       http: 'Веб'
       console: 'Командний рядок'
       messenger: 'Messenger'
+      agent: 'ШІ-агент'
       system: 'Система'
     origin_help:
       http: 'Веб-запит під файрволом Symfony (з входом чи без)'
       console: 'Консольна команда'
       messenger: 'Обробник повідомлень Messenger'
+      agent: 'Інструмент, викликаний ШІ-агентом для користувача дії'
       system: 'Ні файрвола, ні команди, ні повідомлення: скрипт, заплановане завдання, запит поза файрволом…'
     direct: 'SQL'
     direct_help: 'Змінено запитом UPDATE або DELETE, виконаним в обхід ORM (DQL або SQL), записано опцією direct_queries'
