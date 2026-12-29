@@ -92,6 +92,8 @@ final class HistoryPhraserTest extends TestCase
         $this->assertSame('(requête SQL exécutée hors de l’ORM)', $phrase->note);
         $this->assertStringEndsWith(' (requête SQL exécutée hors de l’ORM)', (string) $phrase, 'The text of the phrase tells it.');
         $this->assertStringNotContainsString('SQL', implode('', array_map(strval(...), $phrase->getParts())), 'The parts leave it to the templates.');
+        $this->assertSame($phrase->note, $this->phraser('fr')->focus($phrase, Post::class, '2')->note, 'Kept when the changes of an object come first.');
+        $this->assertSame($phrase->note, $this->phraser('fr')->shorten($phrase, 1)->note, 'Kept by a shortened phrase.');
 
         $this->assertNull($this->phraser()->phrase($this->item(self::entry('update', Post::class, '1', ['status' => ['old' => 'draft', 'new' => 'published']])))->note);
     }

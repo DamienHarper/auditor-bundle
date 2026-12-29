@@ -164,7 +164,7 @@ final readonly class HistoryPhraser
 
         $others = array_values(array_filter($phrase->fragments, static fn (Fragment $fragment): bool => !$concerns($fragment)));
 
-        return new Phrase([...$first, ...$others], $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'));
+        return new Phrase([...$first, ...$others], $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'), $phrase->note);
     }
 
     /**
@@ -193,7 +193,7 @@ final readonly class HistoryPhraser
         // the changes left out (a fragment may tell several: a summary, merged elements), or the fragments without any
         $kept[] = new Fragment([new TextPart($this->trans('more_changes', ['%count%' => \count($others) > 0 ? \count($others) : $count - $fragments]))], $others);
 
-        return new Phrase($kept, $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'));
+        return new Phrase($kept, $phrase->icon, $this->trans('list.separator'), $this->trans('list.and'), $phrase->note);
     }
 
     /**
