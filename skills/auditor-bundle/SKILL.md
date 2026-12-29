@@ -320,6 +320,8 @@ Blame context ("how" a change was made, stored in the `via` key of the `blame` J
 - console commands are blamed automatically: user = command name, `via` = `console`;
 - Messenger: add the `dh_auditor.messenger.blame_context_middleware` middleware to your buses so a worker blames the
   user who dispatched the message;
+- Symfony AI: the changes made by the tools of an agent get `via` = `agent` (its name, the tool, the call, the
+  conversation) automatically; the person it acts for stays the blamed user;
 - your code: inject `DH\Auditor\Blame\BlameContextStack` and wrap the work in
   `$stack->run(new BlameContext('import', 'Batch #42'), fn () => $em->flush())`.
 
