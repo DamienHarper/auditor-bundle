@@ -15,6 +15,7 @@ to 8.x. The audit entries written by 6.x are kept and converted.
 | You have | Upgrade to | How |
 |----------|------------|-----|
 | 6.x on Symfony 7.4 | 8.x on Symfony 7.4 | This page |
+| 6.x on Symfony 8 | 8.x on Symfony 8.1 or later | Update Symfony 8.0 to a supported version (8.1 or later) first if needed. Then this page, which applies as is |
 | 6.x on Symfony 5.4 or 6.4 | 8.x on Symfony 7.4 | Update the application to Symfony 7.4 first: 6.x supports it. Then this page |
 | 4.x or 5.x | 8.x on Symfony 7.4 | Go to 6.x first ([auditor-bundle 6.x](https://damienharper.github.io/auditor-docs/auditor-bundle/6.x/upgrading) and [auditor 3.x](https://damienharper.github.io/auditor-docs/auditor/3.x/upgrading) notes): annotations become attributes there. Then this page |
 | 7.x (Symfony 8) | 8.x on Symfony 8.1 or later | [Upgrading to 8.0](v8.md) |
