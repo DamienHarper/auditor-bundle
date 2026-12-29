@@ -44,6 +44,6 @@ author:
 context:
   object: 'у {entity} «{label}»'
 more_changes: '{count, plural, one {ще # зміна} few {ще # зміни} many {ще # змін} other {ще # зміни}}'
-# an action made by an UPDATE or DELETE statement run outside of the ORM (direct_queries option), in the text of a phrase
+# an action made by an UPDATE, DELETE or INSERT statement run outside of the ORM (direct_queries option), in the text of a phrase
 note:
   direct: '(SQL-запит в обхід ORM)'
