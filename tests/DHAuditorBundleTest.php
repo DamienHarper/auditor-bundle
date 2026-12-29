@@ -12,11 +12,13 @@ use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\EventSubscriber\AuditEventSubscriber;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\RevertCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\SnapshotCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Event\CreateSchemaListener;
 use DH\Auditor\Provider\Doctrine\Persistence\Event\TableSchemaListener;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\AuditorBundle\Agent\AgentToolbox;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\DHAuditorBundle;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
@@ -26,6 +28,7 @@ use DH\AuditorBundle\Tests\Fixtures\Agent\RecordingToolbox;
 use DH\AuditorBundle\Tests\Fixtures\Provider\StubProviderA;
 use DH\AuditorBundle\Tests\Fixtures\User\CustomUserProvider;
 use DH\AuditorBundle\User\ConsoleUserProvider;
+use DH\AuditorBundle\Viewer\ActionReverts;
 use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
@@ -116,6 +119,8 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertInstanceOf(KernelInterface::class, $kernel);
         $command = new Application($kernel)->find('audit:snapshot');
         $this->assertInstanceOf(SnapshotCommand::class, $command instanceof LazyCommand ? $command->getCommand() : $command);
+        $command = new Application($kernel)->find('audit:revert');
+        $this->assertInstanceOf(RevertCommand::class, $command instanceof LazyCommand ? $command->getCommand() : $command);
     }
 
     public function testBlameContextServices(): void
@@ -513,6 +518,22 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->expectExceptionMessageIsOrContains('The "viewer.easyadmin_dashboard" option of the doctrine provider must be the class of an EasyAdmin dashboard controller, "DH\AuditorBundle\Controller\ViewerController" given.');
 
         $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_easyadmin_not_a_dashboard.yaml']);
+    }
+
+    public function testTheRevertsOfTheViewerAreOffByDefault(): void
+    {
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer.yaml']);
+
+        $this->assertFalse(self::getContainer()->has(ActionReverts::class));
+        $this->assertFalse(self::getContainer()->has(RevertController::class));
+    }
+
+    public function testTheRoleOfTheRevertsMustBeAString(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The "viewer.revert_role" option of the doctrine provider must be a role or null, bool given.');
+
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_revert_role_not_string.yaml']);
     }
 
     public function testTheIntegrityOfTheViewerNeedsTheViewer(): void

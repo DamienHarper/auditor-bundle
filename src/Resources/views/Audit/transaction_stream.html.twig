@@ -19,6 +19,12 @@
         <span>{{ 'audit.action.title'|trans({'%date%': item.createdAt|format_datetime('medium', 'short', timezone: false)}, 'auditor') }}</span>
     </nav>
 
+    {% if canRevert %}
+        {% for message in app.flashes('dh_auditor_revert') %}
+            <p role="status" class="dh:mb-4 dh:rounded-lg dh:border dh:border-dh-border dh:bg-dh-create dh:px-4 dh:py-3 dh:text-sm dh:text-dh-create-foreground">{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
     <div class="dh:flex dh:flex-wrap dh:items-start dh:justify-between dh:gap-4">
         <div class="dh:min-w-0">
             <h1 class="dh:text-xl dh:font-semibold dh:leading-snug">
@@ -32,8 +38,11 @@
                 <span>· {{ 'audit.action.objects'|trans({'%count%': objects}, 'auditor') }}</span>
             </p>
         </div>
-        {% if root %}
+        {% if root or canRevert %}
             <div class="dh:flex dh:gap-2 dh:text-sm">
+                {% if canRevert %}
+                    <a href="{{ path('dh_auditor_revert_transaction', {hash: hash}) }}" class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium">{{ 'audit.revert.open'|trans(domain='auditor') }}</a>
+                {% endif %}
                 {% if neighbours.older %}
                     <a href="{{ path('dh_auditor_show_transaction_stream', {hash: neighbours.older, root: root.param}) }}" class="dh-auditor-control dh:inline-flex dh:items-center dh:font-medium" rel="prev">{{ 'audit.action.previous'|trans(domain='auditor') }}</a>
                 {% endif %}
@@ -135,7 +144,11 @@
             {% if first.impersonator is not null %}<dt class="dh:text-dh-muted-foreground">impersonator</dt><dd class="dh:break-all">{{ history.raw(first.impersonator) }}</dd>{% endif %}
             <dt class="dh:text-dh-muted-foreground">{{ 'audit.history.firewall'|trans(domain='auditor') }}</dt><dd class="dh:font-mono">{{ first.userFirewall ?? '—' }}</dd>
             <dt class="dh:text-dh-muted-foreground">IP</dt><dd class="dh:font-mono">{{ first.ip ?? '—' }}</dd>
-            <dt class="dh:text-dh-muted-foreground">via</dt><dd class="dh:font-mono">{{ first.via is not null ? (first.via.type ~ (first.via.label is defined ? ' · ' ~ first.via.label : '')) : 'audit.action.no_via'|trans(domain='auditor') }}</dd>
+            <dt class="dh:text-dh-muted-foreground">via</dt><dd class="dh:font-mono">{% if first.via is not null and first.via.type == 'revert' and first.via.label is defined and first.via.label is not empty -%}
+                revert · <a href="{{ path('dh_auditor_show_transaction_stream', {hash: first.via.label}) }}" class="dh:text-dh-link dh:underline dh:underline-offset-4 dh:hover:decoration-2">{{ first.via.label }}</a>
+            {%- else -%}
+                {{ first.via is not null ? (first.via.type ~ (first.via.label is defined ? ' · ' ~ first.via.label : '')) : 'audit.action.no_via'|trans(domain='auditor') }}
+            {%- endif %}</dd>
             <dt class="dh:text-dh-muted-foreground">schema_version</dt><dd class="dh:font-mono">{{ first.schemaVersion }}</dd>
             {% if first.extraData is not empty %}<dt class="dh:text-dh-muted-foreground">extra_data</dt><dd>{{ history.raw(first.extraData) }}</dd>{% endif %}
             <dt class="dh:text-dh-muted-foreground">{{ 'audit.history.entries'|trans(domain='auditor') }}</dt><dd>{{ 'audit.history.entries_count'|trans({'%count%': entryCount}, 'auditor') }} · {{ 'audit.action.tables'|trans({'%count%': tables|length}, 'auditor') }}</dd>

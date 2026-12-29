@@ -33,6 +33,7 @@ use DH\Auditor\Provider\Doctrine\Persistence\Command\ExportAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\MigrateSchemaCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\RebuildRootsCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\RevertCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\SnapshotCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\UpdateSchemaCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\VerifyAuditLogsCommand;
@@ -48,6 +49,7 @@ use DH\AuditorBundle\Command\ClearActivityCacheCommand;
 use DH\AuditorBundle\Command\McpServerCommand;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\McpController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\DependencyInjection\Compiler\AttributeAgentToolsCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\DoctrineMiddlewareCompilerPass;
@@ -89,6 +91,7 @@ use DH\AuditorBundle\Twig\ViewableEntityExtension;
 use DH\AuditorBundle\Twig\ViewerUrlExtension;
 use DH\AuditorBundle\User\ConsoleUserProvider;
 use DH\AuditorBundle\User\UserProvider;
+use DH\AuditorBundle\Viewer\ActionReverts;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorBundle\Viewer\DatabaseIdentifier;
@@ -628,6 +631,11 @@ class DHAuditorBundle extends AbstractBundle
             ->tag('console.command', ['command' => 'audit:snapshot'])
         ;
 
+        $services->set(RevertCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:revert'])
+        ;
+
         $services->set(RebuildRootsCommand::class)
             ->call('setAuditor', [new Reference(Auditor::class)])
             ->tag('console.command', ['command' => 'audit:roots:rebuild'])
@@ -684,6 +692,29 @@ class DHAuditorBundle extends AbstractBundle
             ;
         }
 
+        // Reverts from the viewer (opt-in): the button of the page of an action, and its confirmation
+        $revertRole = $config['viewer']['revert_role'] ?? null;
+        if ($isViewerEnabled && \is_string($revertRole)) {
+            $services->set(ActionReverts::class)
+                ->args([
+                    new Reference(DoctrineProvider::class),
+                    new Reference('security.authorization_checker'),
+                    new Reference(HistoryPhraser::class),
+                    $revertRole,
+                ])
+            ;
+            $services->set(RevertController::class)
+                ->args([
+                    new Reference('twig'),
+                    new Reference(ActionReverts::class),
+                    new Reference('security.csrf.token_manager'),
+                    new Reference('router'),
+                    new Reference('translator'),
+                ])
+                ->tag('controller.service_arguments')
+            ;
+        }
+
         // Activity Graph Provider: it also holds the cache of the viewer, so it is there with the graph disabled too
         /** @var array{activity_graph: array{enabled: bool, days: int, layout: string}, cache: array{enabled: bool, pool: string, ttl: int}} $viewerConfig */
         $viewerConfig = $config['viewer'];
@@ -724,6 +755,7 @@ class DHAuditorBundle extends AbstractBundle
                 new Reference('twig'),
                 new Reference(ActivityGraphProvider::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
                 new Reference(IntegrityStatuses::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+                new Reference(ActionReverts::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
             ])
             ->tag('controller.service_arguments')
         ;
@@ -937,6 +969,7 @@ class DHAuditorBundle extends AbstractBundle
             'page_size' => Reader::PAGE_SIZE,
             'access_log' => false,
             'integrity' => true,
+            'revert_role' => null,
             'easyadmin_dashboard' => null,
             'activity_graph' => $defaultActivityGraphOptions,
             'cache' => $defaultActivityGraphOptions['cache'],
@@ -965,6 +998,11 @@ class DHAuditorBundle extends AbstractBundle
                 $doctrine['viewer']['integrity'] ??= true;
                 if (!\is_bool($doctrine['viewer']['integrity'])) {
                     throw new \InvalidArgumentException(\sprintf('The "viewer.integrity" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['integrity'])));
+                }
+
+                $doctrine['viewer']['revert_role'] ??= null;
+                if (null !== $doctrine['viewer']['revert_role'] && (!\is_string($doctrine['viewer']['revert_role']) || '' === $doctrine['viewer']['revert_role'])) {
+                    throw new \InvalidArgumentException(\sprintf('The "viewer.revert_role" option of the doctrine provider must be a role or null, %s given.', '' === $doctrine['viewer']['revert_role'] ? 'an empty string' : get_debug_type($doctrine['viewer']['revert_role'])));
                 }
 
                 $doctrine['viewer']['easyadmin_dashboard'] = $this->normalizeEasyAdminDashboard($doctrine['viewer']['easyadmin_dashboard'] ?? null);
