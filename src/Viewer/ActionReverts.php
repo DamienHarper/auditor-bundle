@@ -7,8 +7,11 @@ namespace DH\AuditorBundle\Viewer;
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Doctrine\Persistence\Revert\Reverter;
+use DH\Auditor\Provider\Doctrine\Persistence\Revert\RevertStore;
 use DH\Auditor\Revert\ConflictStrategy;
 use DH\Auditor\Revert\Obstacle;
 use DH\Auditor\Revert\ObstacleKind;
@@ -31,6 +34,11 @@ final readonly class ActionReverts
      * Length of a value beyond which the plan cuts it.
      */
     private const int MAX_VALUE_LENGTH = 200;
+
+    /**
+     * Shown instead of a value that the read scope hides.
+     */
+    private const string HIDDEN = '***';
 
     /**
      * Obstacles whose message says more than their kind: a reason given by the database, the application or Doctrine.
@@ -83,13 +91,14 @@ final readonly class ActionReverts
     }
 
     /**
-     * What the plan does, one row per operation.
+     * What the plan does, one row per operation. The values come from the whole history of the object and from its current
+     * state: they are hidden when the read scope hides a part of that history.
      *
      * @return list<array{kind: string, object: ObjectReference, changes: list<array{field: string, old: null|ObjectReference|string, new: null|ObjectReference|string}>}>
      */
-    public function operations(RevertPlan $plan): array
+    public function operations(RevertPlan $plan, Reader $reader): array
     {
-        return array_map(function (RevertOperation $operation): array {
+        return array_map(function (RevertOperation $operation) use ($reader): array {
             $changes = [];
             foreach ($operation->values as $field => $value) {
                 $changes[] = ['field' => $field, 'old' => $this->value($operation->previous[$field] ?? null), 'new' => $this->value($value)];
@@ -100,6 +109,11 @@ final readonly class ActionReverts
                 $changes[] = 'link' === $operation->kind->value
                     ? ['field' => $operation->field, 'old' => null, 'new' => $target]
                     : ['field' => $operation->field, 'old' => $target, 'new' => null];
+            }
+
+            if ($this->hidesHistory($operation->object, $reader)) {
+                $hide = static fn (mixed $value): ?string => null === $value ? null : self::HIDDEN;
+                $changes = array_map(static fn (array $change): array => ['old' => $hide($change['old']), 'new' => $hide($change['new'])] + $change, $changes);
             }
 
             return ['kind' => $operation->kind->value, 'object' => $this->object($operation->object, $operation->label), 'changes' => $changes];
@@ -125,8 +139,8 @@ final readonly class ActionReverts
                 'kind' => $obstacle->kind->value,
                 'object' => $isReadable ? $this->object($obstacle->object) : null,
                 'field' => $isReadable ? $obstacle->field : null,
-                // the message names the object
-                'reason' => $isReadable && \in_array($obstacle->kind, self::EXPLAINED, true) ? $obstacle->message : null,
+                // the message names the object, and may hold a value
+                'reason' => $isReadable && \in_array($obstacle->kind, self::EXPLAINED, true) && !$this->hidesHistory($obstacle->object, $reader) ? $obstacle->message : null,
             ];
         }, $obstacles);
     }
@@ -141,6 +155,18 @@ final readonly class ActionReverts
 
         return null === $configuration->getReadScope()
             || [] !== $reader->createQuery($object->class, ['object_id' => $object->id, 'page_size' => 1])->execute();
+    }
+
+    /**
+     * Whether the read scope, when there is one, hides entries of the object.
+     */
+    private function hidesHistory(Reference $object, Reader $reader): bool
+    {
+        $configuration = $this->provider->getConfiguration();
+        \assert($configuration instanceof Configuration);
+
+        return null !== $configuration->getReadScope()
+            && $reader->createQuery($object->class, ['object_id' => $object->id])->count() < RevertStore::query($this->provider, $object->class)->addFilter(new SimpleFilter(Query::OBJECT_ID, $object->id))->count();
     }
 
     private static function key(Entry $entry): string

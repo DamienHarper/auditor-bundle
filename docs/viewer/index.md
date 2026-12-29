@@ -211,6 +211,9 @@ written and the new plan is shown.
 - **Some reasons are in English**, whatever the language of the viewer: the ones given by the database or by a listener.
 - **An object that the user may not see is not named** in what prevents the revert, nor with a `read_scope` when it lets
   them read none of its entries: they are only told that there is one.
+- **With a `read_scope` that hides a part of the history of an object**, its values are shown as `***`, and the reason
+  given by the database is left out: they may come from the entries that the user may not see. The revert writes them all
+  the same.
 - **What happened outside of the database is not undone**, and the page does not tell it (an e-mail, a payment).
 
 What can be reverted, and the limits, are described in the documentation of the

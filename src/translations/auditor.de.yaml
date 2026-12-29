@@ -190,6 +190,7 @@ audit:
       unlink: 'Verknüpfung lösen'
     obstacle:
       conflict: 'seit dieser Aktion geändert.'
+      replaced: 'es wurde seitdem gelöscht, ein anderes Objekt hat jetzt seine Kennung.'
       object_missing: 'das Objekt existiert nicht mehr.'
       masked_value: 'der frühere Wert ist im Audit maskiert.'
       unreadable_value: 'der frühere Wert lässt sich nicht aus dem Audit lesen.'

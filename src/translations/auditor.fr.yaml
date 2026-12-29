@@ -190,6 +190,7 @@ audit:
       unlink: 'Délier'
     obstacle:
       conflict: 'modifié depuis cette action.'
+      replaced: 'il a été supprimé depuis, un autre objet a maintenant son identifiant.'
       object_missing: 'l’objet n’existe plus.'
       masked_value: 'son ancienne valeur est masquée dans l’audit.'
       unreadable_value: 'son ancienne valeur ne peut pas être lue dans l’audit.'

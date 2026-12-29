@@ -190,6 +190,7 @@ audit:
       unlink: 'Scollegare'
     obstacle:
       conflict: 'modificato dopo questa azione.'
+      replaced: 'è stato eliminato nel frattempo, un altro oggetto ha ora il suo identificatore.'
       object_missing: 'l’oggetto non esiste più.'
       masked_value: 'il valore precedente è mascherato nell’audit.'
       unreadable_value: 'il valore precedente non può essere letto dall’audit.'

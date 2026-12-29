@@ -6,9 +6,11 @@ namespace DH\AuditorBundle\Tests\Controller;
 
 use DH\Auditor\Model\Entry;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\RangeFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use DH\Auditor\Revert\ConflictStrategy;
 use DH\Auditor\Revert\Obstacle;
 use DH\Auditor\Revert\ObstacleKind;
 use DH\Auditor\Revert\Reference;
@@ -254,6 +256,29 @@ final class RevertControllerTest extends WebTestCase
 
         $this->assertSame(['Post #1', 'title', 'Post#1: refused.'], [(string) $rows[0]['object'], $rows[0]['field'], $rows[0]['reason']]);
         $this->assertSame([null, null, null], [$rows[1]['object'], $rows[1]['field'], $rows[1]['reason']]);
+    }
+
+    /**
+     * The values of an object created again come from its whole history.
+     */
+    public function testTheValuesThatTheReadScopeHidesAreNotShown(): void
+    {
+        $this->editPost('Hidden');
+        $hash = $this->editPost('Edited');
+        $entry = $this->latestEntryOfThePost();
+        $reverts = new ActionReverts($this->provider, self::createStub(AuthorizationCheckerInterface::class), self::getContainer()->get(HistoryPhraser::class), 'ROLE_REVERT');
+        $refused = new Obstacle(ObstacleKind::Rejected, new Reference(Post::class, '1'), 'Post#1: "Hidden" is refused.');
+        $read = fn (): array => [
+            array_map(static fn (array $change): array => [$change['old'], $change['new']], $reverts->operations($reverts->plan($hash, ConflictStrategy::Refuse), $this->createReader())[0]['changes']),
+            $reverts->obstacles([$refused], $this->createReader())[0]['reason'],
+        ];
+        $shown = [[['"Edited"', '"Hidden"']], $refused->message];
+        $this->assertSame($shown, $read());
+
+        foreach ([[0, $shown], [$entry->id, [[['***', '***']], null]]] as [$from, $expected]) {
+            $this->provider->getConfiguration()->setReadScope(static fn (Query $query): Query => $query->addFilter(new RangeFilter(Query::ID, $from)));
+            $this->assertSame($expected, $read());
+        }
     }
 
     public function testTheRevertIsNotFoundWhileAuditorIsDisabled(): void
