@@ -133,10 +133,21 @@ audit, per entity:
 | Flush of 500 new entities, PostgreSQL 17 | 0.89 ms | 0.10 ms |
 | Flush of one new entity, MySQL 8 | 1.0 ms | 0.5 ms |
 | Flush of one new entity, PostgreSQL 17 | 1.3 ms | 0.7 ms |
+| Flush of one changed entity, MySQL 8 | 1.2 ms | 0.8 ms |
+| Flush of one changed entity, PostgreSQL 17 | 1.4 ms | 0.5 ms |
 
-The figures of a single flush vary by a few tenths of a millisecond from one run to the next. Symfony 7.4 and Symfony 8.2
-gave the same results.
+The databases ran with relaxed durability settings, to measure the code and not the disk. The figures of a single flush
+vary by a few tenths of a millisecond from one run to the next. Symfony 7.4 and Symfony 8.2 gave the same results.
 
-The pages of the viewer do more than in 6.x, and cost more: with 300,000 entries on MySQL, the stream of an entity took
-0.1 s instead of 0.06 s. The overview took 0.9 s the first time, then 0.03 s: its counts and its activity graph are
-[cached](../viewer/index.md#-cache).
+Reading a page of 50 entries with the `Reader` takes as long as in 6.x on MySQL, and slightly longer on PostgreSQL (1.8 ms
+instead of 1.5 ms).
+
+The pages of the viewer do more than in 6.x, and cost more. With 300,000 entries on MySQL:
+
+| | 6.3.2 | 8.5 |
+|---|---|---|
+| Entries of an entity | 0.06 s | 0.10 to 0.13 s |
+| History of an object | 0.03 s | 0.05 s |
+| Overview | 0.04 s | 0.9 s the first time, then 0.03 s |
+
+The counts and the activity graph of the overview are [cached](../viewer/index.md#-cache).
