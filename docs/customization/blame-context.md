@@ -93,8 +93,6 @@ configure: the bundle decorates the toolbox of each agent declared under `ai.age
 
 - The viewer tells « Agent “support” (for julie) changed the status… », and the `agent` origin filters these actions.
 - The arguments of the tools are not written: they may hold personal data. The changes are in the diff.
-- A change made later by a message that a tool dispatched is not attributed to the agent: with the
-  [Messenger middleware](#-messenger), it blames the user, in the `messenger` context of the worker.
 - An agent that runs in a worker blames the user who dispatched the message, with the
   [Messenger middleware](#-messenger).
 - A toolbox you build yourself is not known to the bundle. Declare it as a service tagged `ai.toolbox`, with the name of
@@ -125,6 +123,24 @@ public function refund(string $orderId): string
     );
 }
 ```
+
+### Limits
+
+- **Symfony AI is not stable yet.** With `symfony/ai-agent` 1.0.0-BETA1, the run is not written: the changes of one
+  conversation cannot be found together.
+- **A call approved later has no run.** When a request asks the person to approve a call and another one executes it, the
+  agent, the tool and the call are written, not the conversation.
+- **A tool must flush its own changes.** The context is the one in force at the flush: changes that a tool leaves for a
+  flush made after it returned are attributed to the user alone. The other way round, what was waiting for a flush when
+  the tool makes one is attributed to the agent.
+- **What a message changes later is not attributed to the agent.** With the [Messenger middleware](#-messenger), a message
+  dispatched by a tool blames the user, in the `messenger` context of the worker.
+- **A toolbox that is not tagged is not known.** Its changes are told as made by the user alone (see above).
+- **Agents outside of your application are not detected.** Without the context above, their changes are those of the user
+  or of the API client.
+
+The [limits of the attribution](https://damienharper.github.io/auditor-docs/auditor/configuration/blame-context#limits-of-the-attribution)
+that do not depend on Symfony apply too: direct queries, approvals, no filter by agent.
 
 ## 📖 Reading it back
 
