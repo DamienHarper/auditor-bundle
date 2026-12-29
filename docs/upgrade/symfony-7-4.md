@@ -32,6 +32,8 @@ On Symfony 7.4, 8.x has the same features as on Symfony 8: nothing is left out o
 - a [diagnosis](../troubleshooting.md) of what is not audited, and why: a command, and a panel of the Symfony profiler;
 - the changes made by [AI agents](../customization/blame-context.md#-ai-agents) attributed to them, and whole actions
   [reverted](../viewer/index.md#-reverting-an-action);
+- on demand, the [direct queries](../configuration/index.md#direct_queries-direct_queries_max_rows-direct_queries_unsupported)
+  audited too: DQL `UPDATE` and `DELETE`, and SQL run outside of a flush;
 - inserts by batch, when a flush changes many entities;
 - fixes: 6.x is no longer maintained.
 
