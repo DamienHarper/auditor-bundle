@@ -145,6 +145,8 @@ audit:
       console: 'Konsoolikäsk'
       messenger: 'Messengeri sõnumi käsitleja'
       system: 'Pole tulemüüri, käsku ega sõnumit: skript, ajastatud töö, päring väljaspool tulemüüri…'
+    direct: 'SQL'
+    direct_help: 'Muudetud väljaspool ORM-i käivitatud UPDATE- või DELETE-lausega (DQL või SQL), salvestatud valikuga direct_queries'
   action:
     title: 'Toiming %date%'
     previous: '‹ Eelmine toiming'

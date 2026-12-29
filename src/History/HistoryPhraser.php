@@ -115,7 +115,9 @@ final readonly class HistoryPhraser
             $fragments[] = $this->unreadable($item);
         }
 
-        return new Phrase($fragments, $icon ?? $fragments[0]->icon, $this->trans('list.separator'), $this->trans('list.and'));
+        $isDirect = [] !== array_filter($item->entries, static fn (Entry $entry): bool => $entry->isDirect());
+
+        return new Phrase($fragments, $icon ?? $fragments[0]->icon, $this->trans('list.separator'), $this->trans('list.and'), $isDirect ? $this->trans('note.direct') : null);
     }
 
     /**

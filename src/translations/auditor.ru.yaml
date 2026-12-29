@@ -145,6 +145,8 @@ audit:
       console: 'Консольная команда'
       messenger: 'Обработчик сообщений Messenger'
       system: 'Ни файрвола, ни команды, ни сообщения: скрипт, задание по расписанию, запрос вне файрвола…'
+    direct: 'SQL'
+    direct_help: 'Изменено запросом UPDATE или DELETE, выполненным в обход ORM (DQL или SQL), записано опцией direct_queries'
   action:
     title: 'Действие от %date%'
     previous: '‹ Предыдущее действие'

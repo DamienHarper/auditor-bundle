@@ -44,6 +44,9 @@ dh_auditor:
             compression: false              # Compress diffs/extra_data columns (MariaDB only)
             mask_secret: ~                  # Secret of the #[Mask(strategy: MaskStrategy::KeyedHash)] fields (32 bytes min.)
             skip_disabled_entities: false   # No audit table for entities disabled by their configuration
+            direct_queries: ignore          # UPDATE/DELETE run outside of a flush: ignore, warn or audit (opt-in)
+            direct_queries_max_rows: 1000   # With audit: a statement changing more rows cannot be audited
+            direct_queries_unsupported: throw # With audit: refuse (throw) or run unaudited (log) what cannot be audited
             viewer: false
             retention:
                 schedule: ~                 # Cron expression for scheduled pruning (opt-in)
@@ -552,6 +555,50 @@ meant to be audited), this option leaves such entities without an audit table:
 Existing audit tables of these entities are not dropped. See the
 [DoctrineProvider configuration](https://github.com/DamienHarper/auditor-doctrine-provider/blob/main/docs/providers/doctrine/configuration.md)
 for details.
+
+### direct_queries, direct_queries_max_rows, direct_queries_unsupported
+
+| Option                       | Type                          | Default    | Description                                                                 |
+|------------------------------|-------------------------------|------------|-----------------------------------------------------------------------------|
+| `direct_queries`             | `ignore`, `warn` or `audit`   | `ignore`   | What to do with the `UPDATE` and `DELETE` statements run outside of a flush |
+| `direct_queries_max_rows`    | `int` (≥ 1)                   | `1000`     | With `audit`: a statement that changes more rows cannot be audited          |
+| `direct_queries_unsupported` | `throw` or `log`              | `throw`    | With `audit`: what to do with a statement that cannot be audited            |
+
+A flush is audited; an `UPDATE` or a `DELETE` run another way on the table of an audited entity (a DQL
+`UPDATE`/`DELETE`, `Connection::executeStatement()`, raw SQL) is not, by default. These options make the provider
+look at those statements:
+
+- `warn` logs a `warning` on the `auditor` channel before each of them, naming the table, the entities and the SQL
+  (its literals replaced with `?`);
+- `audit` audits the rows they change: they are read before the statement (locked with `FOR UPDATE`) and after it,
+  and written as the `update` and `remove` entries a flush would write, in the same transaction, marked
+  `"direct": true` (`Entry::isDirect()`). A statement that cannot be audited (more rows than
+  `direct_queries_max_rows`, class table inheritance, composite identifier, multi-table statement, CTE, `TRUNCATE`…)
+  is refused before it runs (`UnauditableQueryException`) with `throw`, or runs without audit and with a `warning`
+  with `log`.
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            direct_queries: audit
+            direct_queries_max_rows: 5000
+```
+
+The bundle builds the provider at the first statement that may be an `UPDATE` or a `DELETE` when nothing built it
+before (a request that only runs SQL), so that the statement is seen. In the viewer, the actions of such statements
+carry an `SQL` badge, and their phrase, in text (the revisions list, the MCP server), ends with "(SQL statement run
+outside of the ORM)".
+
+> [!WARNING]
+> These options cost a look at each statement of the connection, and `audit` one or two reads per direct statement on
+> an audited table: about 0.1 ms per row of a bulk statement on MySQL and PostgreSQL, 0.5 to 0.8 ms more per
+> single-row statement. Doctrine Migrations and the purgers of Doctrine Fixtures run their statements on the same
+> connection: they are reported or audited too, or refused beyond `direct_queries_max_rows` (disable auditing around
+> them, or use `log`). Statements run on another connection, by triggers or by foreign key cascades, and `INSERT`
+> statements, are never seen. See the provider's
+> [Direct queries](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/direct-queries)
+> page for how statements are recognized, every limit and the measures.
 
 ### viewer
 

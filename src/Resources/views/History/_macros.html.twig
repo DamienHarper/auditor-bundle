@@ -48,6 +48,9 @@
             {{- 'audit.entry.via'|trans(domain='auditor') }} {{ via.type }}{% if via.label is defined and via.label is not empty %} · {{ via.label }}{% endif -%}
         </span>
     {%- endif -%}
+    {%- if item.entries|filter(entry => entry.isDirect())|length > 0 %}
+        {{ _self.direct() }}
+    {%- endif -%}
     {%- set impersonator = item.impersonator -%}
     {%- if impersonator is not null %}
         <span class="dh:inline-flex dh:h-5 dh:items-center dh:rounded-full dh:border dh:border-dashed dh:border-dh-border dh:px-2 dh:text-[11px] dh:text-dh-muted-foreground"
@@ -55,6 +58,12 @@
             {{- 'audit.entry.impersonated_by'|trans({'%name%': impersonator.username ?? ('#' ~ (impersonator.id ?? '?'))}, 'auditor') -}}
         </span>
     {%- endif -%}
+{%- endmacro %}
+
+{#- Badge of an action, or an entry, made by an UPDATE or DELETE statement run outside of the ORM (direct_queries). -#}
+{% macro direct() -%}
+    <span class="dh:inline-flex dh:h-5 dh:items-center dh:rounded-full dh:border dh:border-dashed dh:border-dh-border dh:px-2 dh:font-mono dh:text-[11px] dh:text-dh-muted-foreground"
+          title="{{ 'audit.history.direct_help'|trans(domain='auditor') }}" data-dh-auditor-direct>{{ 'audit.history.direct'|trans(domain='auditor') }}</span>
 {%- endmacro %}
 
 {#- Heading of the day of a date, in the timezone of the date (the viewer timezone): today, yesterday, or the date. -#}

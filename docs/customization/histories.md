@@ -144,6 +144,9 @@ In PHP, the `DH\AuditorBundle\History\HistoryPhraser` service gives the `Phrase`
 (`author()`). A phrase is made of fragments, one per change or group of changes (`fragments`, each with its `parts`, its `icon` and the
 `changes` it tells), and `getParts()` lists the parts of the whole phrase: `TextPart`, `ValuePart` and
 `ObjectReference` (`class`, `id`, `label`), each with a `kind` (`text`, `value`, `object`). No part holds HTML.
+The `note` of a phrase is said after it in its text only (`(string) $phrase`, `|dh_auditor_phrase_text`): "(SQL
+statement run outside of the ORM)" (key `note.direct` of the `dh_auditor_history` domain) for an action of an
+`UPDATE` or `DELETE` audited by `direct_queries: audit`, null otherwise; the viewer shows it as an `SQL` badge.
 
 The icon of a phrase (`icon`) is the one of its main change (the first creation, snapshot or deletion, otherwise the
 first change of the action):

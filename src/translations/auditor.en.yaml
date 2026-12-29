@@ -145,6 +145,8 @@ audit:
       console: 'A console command'
       messenger: 'A Messenger message handler'
       system: 'No firewall, command or message context: a script, a scheduled job, a request outside any firewall…'
+    direct: 'SQL'
+    direct_help: 'Changed by an UPDATE or DELETE statement run outside of the ORM (DQL or SQL), recorded by the direct_queries option'
   action:
     title: 'Action of %date%'
     previous: '‹ Previous action'

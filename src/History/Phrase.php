@@ -17,20 +17,25 @@ final readonly class Phrase implements \Stringable
      * @param null|string    $icon          icon of the main change of the action
      * @param string         $separator     between fragments
      * @param string         $lastSeparator before the last fragment
+     * @param null|string    $note          said after the phrase in its text (an action made by a statement run outside
+     *                                      of the ORM): the templates show it apart, as a badge
      */
     public function __construct(
         public array $fragments,
         public ?string $icon = null,
         private string $separator = ', ',
         private string $lastSeparator = ' and ',
+        public ?string $note = null,
     ) {}
 
     /**
-     * The phrase without markup.
+     * The phrase without markup, followed by its note.
      */
     public function __toString(): string
     {
-        return implode('', array_map(strval(...), $this->getParts()));
+        $text = implode('', array_map(strval(...), $this->getParts()));
+
+        return null === $this->note || '' === $text ? $text : $text.' '.$this->note;
     }
 
     /**

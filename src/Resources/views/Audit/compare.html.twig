@@ -43,7 +43,7 @@
                     <span class="dh:font-medium dh:text-dh-foreground">{{ side.revision.createdAt|format_datetime('full', 'short', timezone: false) }}</span>
                 </div>
                 <div class="dh:mt-1 dh:text-xs dh:text-dh-muted-foreground">
-                    {{ side.revision.createdAt|time_ago }} · {{ 'audit.entry.by'|trans(domain='auditor') }} {{ helper.blame(side.revision) }} {{ helper.via(side.revision) }}
+                    {{ side.revision.createdAt|time_ago }} · {{ 'audit.entry.by'|trans(domain='auditor') }} {{ helper.blame(side.revision) }} {{ helper.via(side.revision) }}{% if side.revision.isDirect() %} {{ history.direct() }}{% endif %}
                 </div>
                 {% if side.step is not null %}
                     <a href="{{ path('dh_auditor_compare_revisions', {entity: entity_param, id: id, from: side.step.from, to: side.step.to}) }}"

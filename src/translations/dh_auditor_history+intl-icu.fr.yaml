@@ -42,3 +42,6 @@ author:
 context:
   object: 'sur {entity} « {label} »'
 more_changes: '{count, plural, one {# autre changement} other {# autres changements}}'
+# an action made by an UPDATE or DELETE statement run outside of the ORM (direct_queries option), in the text of a phrase
+note:
+  direct: '(requête SQL exécutée hors de l’ORM)'

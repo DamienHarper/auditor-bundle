@@ -89,6 +89,7 @@ trait HistoryFixtures
         bool $snapshot = false,
         ?array $target = null,
         ?string $field = null,
+        bool $direct = false,
     ): Entry {
         $source = ['id' => $objectId, 'class' => $entity, 'label' => $label, 'table' => 'post'];
         if (null !== $field) {
@@ -100,6 +101,10 @@ trait HistoryFixtures
             : ['source' => $source, 'target' => $target, 'is_owning_side' => true, 'join_table' => 'post__tag'];
         if ($snapshot) {
             $diffs['snapshot'] = true;
+        }
+
+        if ($direct) {
+            $diffs['direct'] = true;
         }
 
         $deep = array_keys(array_filter($changes, static fn (mixed $diff): bool => \is_array($diff) && !\array_key_exists('old', $diff) && !\array_key_exists('new', $diff)));
