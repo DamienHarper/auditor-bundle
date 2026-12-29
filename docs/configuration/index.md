@@ -324,7 +324,7 @@ dh_auditor:
 | `retention.max_entries` | `?int`    | `~`     | Only the N most recent entries are kept                |
 | `roots`                 | `array`   | `[]`    | Audit root paths, merged with `#[AuditRoot]` (see [Histories](../customization/histories.md)) |
 | `integrity`             | `?bool`   | `~`     | Chain the entries of this entity (`~`: `#[Auditable(integrity:)]`, then the [`integrity`](#integrity) block) |
-| `direct_queries`        | `?string` | `~`     | `ignore`, `warn` or `audit` for the direct queries on its table (`~`: `#[Auditable(directQueries:)]`, then the [`direct_queries`](#direct_queries) option) |
+| `direct_queries`        | `?string` | `~`     | `ignore`, `warn` or `audit` for the direct queries on its table (`~`: `#[Auditable(directQueries:)]`, then the [`direct_queries`](#direct_queries-direct_queries_max_rows-direct_queries_unsupported) option) |
 
 **Audited properties.** A property is audited when it is not in the global `ignored_columns`, not in the entity
 `ignored_columns` nor marked with `#[Ignore]`, listed in `audited_columns` (when set) and not returned by the
