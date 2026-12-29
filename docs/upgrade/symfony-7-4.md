@@ -29,6 +29,9 @@ On Symfony 7.4, 8.x has the same features as on Symfony 8: nothing is left out o
 - [export](../maintenance/export.md), scheduled [retention](../maintenance/retention.md),
   [snapshots](../maintenance/snapshots.md) and [verifiable integrity](../maintenance/integrity.md);
 - masked fields, readable labels in the diffs, histories across entities, an [MCP server](../mcp/index.md);
+- a [diagnosis](../troubleshooting.md) of what is not audited, and why: a command, and a panel of the Symfony profiler;
+- the changes made by [AI agents](../customization/blame-context.md#-ai-agents) attributed to them, and whole actions
+  [reverted](../viewer/index.md#-reverting-an-action);
 - inserts by batch, when a flush changes many entities;
 - fixes: 6.x is no longer maintained.
 
@@ -120,6 +123,8 @@ seconds, then 8 for `audit:schema:update`. The table grew by 18 % (155 MB to 183
 
 - `audit:schema:migrate` answers "All audit tables are already at schema version 2", without a list of tables left out.
 - `audit:schema:update --dump-sql` answers "Nothing to update".
+- `audit:doctor` reports no error, and `audit:doctor 'App\Entity\Post'` lists the fields you expect: see
+  [Troubleshooting](../troubleshooting.md).
 - Change an entity, and see the action in the viewer.
 
 ## ⚡ Performance
