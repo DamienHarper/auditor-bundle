@@ -93,7 +93,7 @@
 
         {% if collector.directWrites is not empty %}
             <h3>Direct queries on audited tables, not audited</h3>
-            <p class="help">By default, only the changes made by a flush of the entity manager are audited: not a DQL <code>UPDATE</code> or <code>DELETE</code>, nor a statement run on the connection. With <code>direct_queries: audit</code> (under <code>providers.doctrine</code>), their <code>UPDATE</code> and <code>DELETE</code> statements are audited too.</p>
+            <p class="help">By default, only the changes made by a flush of the entity manager are audited: not a DQL <code>UPDATE</code> or <code>DELETE</code>, nor a statement run on the connection. With <code>direct_queries: audit</code> (under <code>providers.doctrine</code>, or per entity), their <code>UPDATE</code>, <code>DELETE</code> and <code>INSERT</code> statements are audited too.</p>
             <table>
                 <thead>
                     <tr>

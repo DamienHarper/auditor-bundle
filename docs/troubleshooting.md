@@ -32,11 +32,12 @@ nothing to configure. It lists:
 - **The changes not audited**, with the reason: the entity is not audited, none of the changed fields is, the
   transaction was rolled back, a listener of `LifecycleEvent` stopped the entry…
 - **The direct queries** on the tables of the audited entities: DQL `UPDATE` and `DELETE`, statements run on the
-  connection, with the reason they are not audited. By default auditor only sees the changes made by a flush; with
+  connection (`INSERT` included), with the reason they are not audited. By default auditor only sees the changes made
+  by a flush; with
   [`direct_queries: audit`](configuration/index.md#direct_queries-direct_queries_max_rows-direct_queries_unsupported)
-  their `UPDATE` and `DELETE` statements are audited, and listed apart (**Direct queries audited**, with the number of
-  rows changed), and their entries are marked as a direct query among the audited changes. A statement that the
-  provider refused (`direct_queries_unsupported: throw`) did not run, and is not listed.
+  their `UPDATE`, `DELETE` and `INSERT` statements are audited, and listed apart (**Direct queries audited**, with the
+  number of rows changed), and their entries are marked as a direct query among the audited changes. A statement that
+  the provider refused (`direct_queries_unsupported: throw`) did not run, and is not listed.
 - **The audited changes**, with the fields left out of the entry and the reason.
 
 The toolbar shows the number of audit entries. It turns yellow when something is probably missing by mistake: an audited

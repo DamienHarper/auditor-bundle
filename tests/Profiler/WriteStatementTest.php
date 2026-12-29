@@ -38,13 +38,4 @@ final class WriteStatementTest extends TestCase
     {
         $this->assertSame($expected, WriteStatement::table($sql));
     }
-
-    #[TestWith(['INSERT INTO post (id) VALUES (1)', true])]
-    #[TestWith(['/* a comment */ replace into post (id) values (1)', true])]
-    #[TestWith(['UPDATE post SET title = ?', false])]
-    #[TestWith(['DELETE FROM inserted', false])]
-    public function testIsInsert(string $sql, bool $expected): void
-    {
-        $this->assertSame($expected, WriteStatement::isInsert($sql));
-    }
 }

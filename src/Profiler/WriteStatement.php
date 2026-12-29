@@ -28,14 +28,6 @@ final class WriteStatement
     }
 
     /**
-     * Whether the statement is an INSERT (or a REPLACE), which direct_queries does not audit.
-     */
-    public static function isInsert(string $sql): bool
-    {
-        return 1 === preg_match('~^\s*+(?:/\*.*?\*/\s*+)*+(?:INSERT|REPLACE)\b~is', $sql);
-    }
-
-    /**
      * Lowercase, without quotes, with its schema when it has one.
      */
     public static function normalize(string $table): string
