@@ -21,8 +21,8 @@
   "require": {
     "php": "^8.4",
     "ext-intl": "*",
-    "damienharper/auditor": "^5.3",
-    "damienharper/auditor-doctrine-provider": "^2.4",
+    "damienharper/auditor": "^5.4@dev",
+    "damienharper/auditor-doctrine-provider": "^2.4@dev",
     "doctrine/doctrine-bundle": "^3.0",
     "doctrine/dbal": "^4.0",
     "doctrine/orm": "^3.2",
@@ -60,6 +60,7 @@
     "phpbench/phpbench": "^1.4",
     "phpunit/phpunit": "^13.4",
     "psr/http-client": "^1.0",
+    "symfony/ai-agent": "^1.0",
     "symfony/asset-mapper": "^7.4 || ^8.1",
     "symfony/browser-kit": "^7.4 || ^8.1",
     "symfony/css-selector": "^7.4 || ^8.1",

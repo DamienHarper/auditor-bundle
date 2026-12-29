@@ -139,11 +139,13 @@ audit:
       http: 'Web'
       console: 'Línea de comandos'
       messenger: 'Messenger'
+      agent: 'Agente de IA'
       system: 'Sistema'
     origin_help:
       http: 'Una petición web, bajo un cortafuegos de Symfony (con sesión o sin ella)'
       console: 'Un comando de consola'
       messenger: 'Un manejador de mensajes de Messenger'
+      agent: 'Una herramienta llamada por un agente de IA, para el usuario de la acción'
       system: 'Ni cortafuegos, ni comando, ni mensaje: un script, una tarea programada, una petición fuera de todo cortafuegos…'
   action:
     title: 'Acción del %date%'

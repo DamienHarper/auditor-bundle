@@ -230,6 +230,22 @@ final class EasyAdminTest extends WebTestCase
         $this->assertCount(1, $item->filter('.ea-timeline-content a[href*="/transaction/"][href*="root="]'), 'the action opens in the viewer');
     }
 
+    public function testAnItemOfTheTimelineTellsTheToolOfAnAgent(): void
+    {
+        $this->requireTimeline();
+        $entry = Entry::fromArray([
+            'type' => 'update',
+            'transaction_id' => 'agent-1',
+            'created_at' => new \DateTimeImmutable(),
+            'blame' => json_encode(['username' => 'julie', 'via' => BlameContext::agent('support', 'refund_order')->toArray()], JSON_THROW_ON_ERROR),
+        ]);
+        $row = ['item' => new HistoryItem('agent-1', [$entry]), 'phrase' => new Phrase([], null), 'context' => null, 'sealed' => null];
+
+        $html = self::getContainer()->get('twig')->render('@DHAuditor/EasyAdmin/_timeline.html.twig', ['rows' => [['row' => $row]], 'root' => 'App\Post:1', 'details' => false]);
+
+        $this->assertSame('via agent · support · refund_order', new Crawler($html)->filter('.badge')->eq(1)->text());
+    }
+
     #[TestWith(['created', 'success'])]
     #[TestWith(['added', 'info'])]
     #[TestWith(['removed', 'info'])]

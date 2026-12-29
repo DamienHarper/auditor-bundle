@@ -34,7 +34,7 @@
                 <div class="dh:flex dh:flex-wrap dh:items-center dh:gap-x-2 dh:gap-y-1">
                     <twig:ea:Badge color="secondary" size="sm" class="dh:m-0" title="{{ ('audit.history.origin_help.' ~ item.origin.value)|trans(domain='auditor') }}">{{ ('audit.history.origin.' ~ item.origin.value)|trans(domain='auditor') }}</twig:ea:Badge>
                     {% if via is not null %}
-                        <twig:ea:Badge color="secondary" variant="outline" size="sm" class="dh:m-0" :title="(via.data ?? []) is empty ? false : via.data|json_encode">{{ 'audit.entry.via'|trans(domain='auditor') }} {{ via.type }}{% if (via.label ?? '') is not empty %} · {{ via.label }}{% endif %}</twig:ea:Badge>
+                        <twig:ea:Badge color="secondary" variant="outline" size="sm" class="dh:m-0" :title="(via.data ?? []) is empty ? false : via.data|json_encode">{{ 'audit.entry.via'|trans(domain='auditor') }} {{ via.type }}{% if (via.label ?? '') is not empty %} · {{ via.label }}{% endif %}{% if item.agent and via.data.tool is defined %} · {{ via.data.tool }}{% endif %}</twig:ea:Badge>
                     {% endif %}
                     {% if impersonator is not null %}
                         <twig:ea:Badge color="secondary" variant="outline" size="sm" class="dh:m-0" :title="impersonator.fqdn ?? false">{{ 'audit.entry.impersonated_by'|trans({'%name%': impersonator.username ?? ('#' ~ (impersonator.id ?? '?'))}, 'auditor') }}</twig:ea:Badge>
