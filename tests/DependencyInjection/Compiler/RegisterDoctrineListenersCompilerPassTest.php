@@ -44,7 +44,7 @@ final class RegisterDoctrineListenersCompilerPassTest extends AbstractCompilerPa
         }
 
         // the default and third entity managers share a connection; the "other" connection has no auditing entity manager
-        $this->assertSame(['default.onFlush', 'default.postFlush', 'default.postSoftDelete', 'second.onFlush', 'second.postFlush', 'second.postSoftDelete'], $listeners);
+        $this->assertSame(['default.preFlush', 'default.onFlush', 'default.postFlush', 'default.postSoftDelete', 'second.preFlush', 'second.onFlush', 'second.postFlush', 'second.postSoftDelete'], $listeners);
     }
 
     public function testProviderDoesNotAttachTheListenersBeforeRegisteringTheAuditingServices(): void

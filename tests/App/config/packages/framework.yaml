@@ -12,3 +12,9 @@ framework:
 when@easyadmin:
   framework:
     form: true
+
+# environment of the tests of the panel of the profiler (tests/Profiler/)
+when@profiler:
+  framework:
+    profiler:
+      collect: true

@@ -59,6 +59,7 @@ final class ViewerAccessLogTest extends WebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSame([
             'route' => 'dh_auditor_show_entity_stream',
+            'method' => 'GET',
             'route_params' => ['id' => null, 'entity' => 'DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Post'],
             'query' => ['what' => 'update', 'who' => '***'],
             'unknown_params' => 1,

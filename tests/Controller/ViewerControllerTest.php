@@ -16,13 +16,16 @@ use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Tag;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\ReaderTrait;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
 use DH\Auditor\User\User;
+use DH\AuditorBundle\Agent\AgentToolbox;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\Enum\EntitySort;
+use DH\AuditorBundle\Tests\Fixtures\Agent\RecordingToolbox;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\WholeActions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Small;
+use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -1632,6 +1635,40 @@ final class ViewerControllerTest extends WebTestCase
         $badge = $crawler->filter('span[title=\'{"file":"posts.csv"}\']');
         $this->assertCount(1, $badge, 'The blame context is shown once, with its data in the tooltip.');
         $this->assertSame('via import · Import batch #42', $badge->text());
+    }
+
+    public function testTheChangesOfAnAgent(): void
+    {
+        [$postId] = $this->createPostHistory();
+        $entityManager = $this->provider->getAuditingServiceForEntity(Post::class)->getEntityManager();
+        $post = $entityManager->find(Post::class, $postId);
+        $this->assertInstanceOf(Post::class, $post);
+        $configuration = $this->provider->getAuditor()->getConfiguration();
+        $configuration->setUserProvider(static fn (): User => new User('7', 'julie'));
+        $toolbox = new AgentToolbox(new RecordingToolbox($configuration->getBlameContextStack(), static function () use ($post, $entityManager): string {
+            $post->setTitle('Title D');
+            $entityManager->flush();
+
+            return 'renamed';
+        }), 'support', $configuration->getBlameContextStack());
+        $toolbox->execute(new ToolCall('call_1', 'rename_post', ['title' => 'Title D']));
+
+        $this->login(['ROLE_1']);
+        $crawler = $this->client->request('GET', \sprintf('%s/%d', self::POST_URL, $postId), ['origin' => 'agent']);
+
+        $this->assertResponseIsSuccessful();
+        $rows = $crawler->filter('[data-dh-auditor-action]');
+        $this->assertCount(1, $rows, 'Filtered by origin.');
+        $this->assertStringContainsString('Agent “support” (for julie)', $rows->text());
+        $this->assertStringContainsString('via agent · support · rename_post', $rows->text());
+        $this->assertSame('/audit/user/7', $rows->filter('a')->first()->attr('href'), 'The author leads to the actions of the user.');
+        $this->assertSame('agent', $crawler->filter('select[name="origin"] option[selected]')->attr('value'));
+
+        $crawler = $this->client->click($rows->filter('a')->first()->link());
+        $this->assertSame('What julie did', $crawler->filter('h1')->text(), 'The page of the user, not of the agent.');
+
+        $crawler = $this->client->request('GET', \sprintf('%s/%d/revisions', self::POST_URL, $postId));
+        $this->assertStringContainsString('via agent · support · rename_post', $crawler->filter('body')->text());
     }
 
     public function testEntriesShowTheirImpersonator(): void

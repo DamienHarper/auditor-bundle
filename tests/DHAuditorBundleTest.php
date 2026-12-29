@@ -12,23 +12,31 @@ use DH\Auditor\Event\LifecycleEvent;
 use DH\Auditor\EventSubscriber\AuditEventSubscriber;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\RevertCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\SnapshotCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Event\CreateSchemaListener;
 use DH\Auditor\Provider\Doctrine\Persistence\Event\TableSchemaListener;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use DH\AuditorBundle\Agent\AgentToolbox;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\DHAuditorBundle;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
 use DH\AuditorBundle\Event\ViewerAccessListener;
 use DH\AuditorBundle\Messenger\BlameContextMiddleware;
+use DH\AuditorBundle\Tests\Fixtures\Agent\RecordingToolbox;
 use DH\AuditorBundle\Tests\Fixtures\Provider\StubProviderA;
 use DH\AuditorBundle\Tests\Fixtures\User\CustomUserProvider;
 use DH\AuditorBundle\User\ConsoleUserProvider;
+use DH\AuditorBundle\Viewer\ActionReverts;
 use DH\AuditorBundle\Viewer\IntegrityStatuses;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\Small;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallsRequested;
+use Symfony\AI\Platform\Message\MessageBag;
+use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
@@ -42,7 +50,9 @@ use Symfony\Component\Console\Event\ConsoleTerminateEvent;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -109,6 +119,8 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertInstanceOf(KernelInterface::class, $kernel);
         $command = new Application($kernel)->find('audit:snapshot');
         $this->assertInstanceOf(SnapshotCommand::class, $command instanceof LazyCommand ? $command->getCommand() : $command);
+        $command = new Application($kernel)->find('audit:revert');
+        $this->assertInstanceOf(RevertCommand::class, $command instanceof LazyCommand ? $command->getCommand() : $command);
     }
 
     public function testBlameContextServices(): void
@@ -139,6 +151,48 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->assertSame($stack, $container->get(BlameContextStack::class), 'The blame context stack service is the one of the auditor configuration.');
         $this->assertSame($stack, $container->get('dh_auditor.blame_context_stack'));
         $this->assertInstanceOf(BlameContextMiddleware::class, $container->get('dh_auditor.messenger.blame_context_middleware'));
+    }
+
+    /**
+     * The toolbox of an agent, as the Symfony AI bundle declares it (the tag).
+     */
+    public function testTheToolsOfAnAgentRunInItsContext(): void
+    {
+        self::bootKernel(['config' => static function (TestKernel $kernel): void {
+            $kernel->addTestBundle(DoctrineBundle::class);
+            $kernel->addTestBundle(SecurityBundle::class);
+            $kernel->addTestBundle(TwigBundle::class);
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/dh_auditor.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/doctrine.yaml');
+            $kernel->addTestConfig(__DIR__.'/Fixtures/Resources/config/security.yaml');
+            $kernel->addTestCompilerPass(new class implements CompilerPassInterface {
+                public function process(ContainerBuilder $container): void
+                {
+                    $container->register('ai.toolbox.support', RecordingToolbox::class)
+                        ->setArguments([new Reference(BlameContextStack::class)])
+                        ->addTag('ai.toolbox', ['name' => 'support'])
+                        ->setPublic(true)
+                    ;
+                    $container->setAlias('test.toolbox', '.dh_auditor.agent_toolbox.ai.toolbox.support.inner')->setPublic(true);
+                }
+            }, PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
+        }]);
+
+        $container = self::getContainer();
+        $toolbox = $container->get('ai.toolbox.support');
+        $this->assertInstanceOf(AgentToolbox::class, $toolbox);
+        $dispatcher = $container->get('event_dispatcher');
+        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+
+        $call = new ToolCall('call_1', 'refund_order');
+        $messages = new MessageBag();
+        $dispatcher->dispatch(new ToolCallsRequested([$call], [], $messages));
+        $toolbox->execute($call);
+
+        $inner = $container->get('test.toolbox');
+        $this->assertInstanceOf(RecordingToolbox::class, $inner);
+        $this->assertSame('support', $inner->contexts['call_1']?->label);
+        $this->assertSame($messages->getId()->toRfc4122(), $inner->contexts['call_1']->data['run'] ?? null);
     }
 
     public function testDoctrineProviderRegisteredWithAuditor(): void
@@ -464,6 +518,22 @@ final class DHAuditorBundleTest extends KernelTestCase
         $this->expectExceptionMessageIsOrContains('The "viewer.easyadmin_dashboard" option of the doctrine provider must be the class of an EasyAdmin dashboard controller, "DH\AuditorBundle\Controller\ViewerController" given.');
 
         $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_easyadmin_not_a_dashboard.yaml']);
+    }
+
+    public function testTheRevertsOfTheViewerAreOffByDefault(): void
+    {
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer.yaml']);
+
+        $this->assertFalse(self::getContainer()->has(ActionReverts::class));
+        $this->assertFalse(self::getContainer()->has(RevertController::class));
+    }
+
+    public function testTheRoleOfTheRevertsMustBeAString(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The "viewer.revert_role" option of the doctrine provider must be a role or null, bool given.');
+
+        $this->viewerAccessListenersOfAKernelBootedWith([__DIR__.'/Fixtures/Resources/config/viewer_revert_role_not_string.yaml']);
     }
 
     public function testTheIntegrityOfTheViewerNeedsTheViewer(): void

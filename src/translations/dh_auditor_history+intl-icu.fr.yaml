@@ -39,6 +39,8 @@ author:
   anonymous: Utilisateur anonyme
   deleted: Utilisateur supprimé
   unknown: 'Utilisateur {id}'
+  agent: 'Agent « {agent} »'
+  agent_for: 'Agent « {agent} » (pour {user})'
 context:
   object: 'sur {entity} « {label} »'
 more_changes: '{count, plural, one {# autre changement} other {# autres changements}}'

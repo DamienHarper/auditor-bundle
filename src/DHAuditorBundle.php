@@ -28,10 +28,12 @@ use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\AdoptAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CleanAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\DoctorCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\ExportAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\MigrateSchemaCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\RebuildRootsCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\RevertCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\SnapshotCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\UpdateSchemaCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\VerifyAuditLogsCommand;
@@ -41,16 +43,20 @@ use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Doctrine\Service\AuditingService;
 use DH\Auditor\Provider\Doctrine\Service\StorageService;
 use DH\Auditor\Provider\ProviderInterface;
+use DH\AuditorBundle\Agent\AgentRunTracker;
 use DH\AuditorBundle\Attribute\AsChangeDescriber;
 use DH\AuditorBundle\Command\ClearActivityCacheCommand;
 use DH\AuditorBundle\Command\McpServerCommand;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\McpController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
+use DH\AuditorBundle\DependencyInjection\Compiler\AttributeAgentToolsCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\DoctrineMiddlewareCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterChangeDescribersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDoctrineListenersCompilerPass;
+use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProfilerCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProvidersCompilerPass;
 use DH\AuditorBundle\EasyAdmin\HistoryActionFactory;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
@@ -85,6 +91,7 @@ use DH\AuditorBundle\Twig\ViewableEntityExtension;
 use DH\AuditorBundle\Twig\ViewerUrlExtension;
 use DH\AuditorBundle\User\ConsoleUserProvider;
 use DH\AuditorBundle\User\UserProvider;
+use DH\AuditorBundle\Viewer\ActionReverts;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\AuditViewerUrlGenerator;
 use DH\AuditorBundle\Viewer\DatabaseIdentifier;
@@ -99,6 +106,8 @@ use Http\Discovery\Psr17Factory as DiscoveryPsr17Factory;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallsRequested;
+use Symfony\AI\Agent\Toolbox\ToolboxInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -176,6 +185,7 @@ class DHAuditorBundle extends AbstractBundle
         $container->addCompilerPass(new DoctrineMiddlewareCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
         // before the registration of the Doctrine listeners by DoctrineBundle (priority 0)
         $container->addCompilerPass(new RegisterDoctrineListenersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
+        $container->addCompilerPass(new RegisterProfilerCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
         $container->addCompilerPass(new RegisterProvidersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
         $container->addCompilerPass(new RegisterDiffLabelResolversCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
 
@@ -183,6 +193,11 @@ class DHAuditorBundle extends AbstractBundle
             $definition->addTag(RegisterChangeDescribersCompilerPass::TAG, ['entity' => $attribute->entity, 'field' => $attribute->field]);
         });
         $container->addCompilerPass(new RegisterChangeDescribersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+
+        // the changes made by the tools of the Symfony AI agents are attributed to them
+        if (interface_exists(ToolboxInterface::class)) {
+            $container->addCompilerPass(new AttributeAgentToolsCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+        }
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -616,6 +631,11 @@ class DHAuditorBundle extends AbstractBundle
             ->tag('console.command', ['command' => 'audit:snapshot'])
         ;
 
+        $services->set(RevertCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:revert'])
+        ;
+
         $services->set(RebuildRootsCommand::class)
             ->call('setAuditor', [new Reference(Auditor::class)])
             ->tag('console.command', ['command' => 'audit:roots:rebuild'])
@@ -672,6 +692,29 @@ class DHAuditorBundle extends AbstractBundle
             ;
         }
 
+        // Reverts from the viewer (opt-in): the button of the page of an action, and its confirmation
+        $revertRole = $config['viewer']['revert_role'] ?? null;
+        if ($isViewerEnabled && \is_string($revertRole)) {
+            $services->set(ActionReverts::class)
+                ->args([
+                    new Reference(DoctrineProvider::class),
+                    new Reference('security.authorization_checker'),
+                    new Reference(HistoryPhraser::class),
+                    $revertRole,
+                ])
+            ;
+            $services->set(RevertController::class)
+                ->args([
+                    new Reference('twig'),
+                    new Reference(ActionReverts::class),
+                    new Reference('security.csrf.token_manager'),
+                    new Reference('router'),
+                    new Reference('translator'),
+                ])
+                ->tag('controller.service_arguments')
+            ;
+        }
+
         // Activity Graph Provider: it also holds the cache of the viewer, so it is there with the graph disabled too
         /** @var array{activity_graph: array{enabled: bool, days: int, layout: string}, cache: array{enabled: bool, pool: string, ttl: int}} $viewerConfig */
         $viewerConfig = $config['viewer'];
@@ -712,8 +755,15 @@ class DHAuditorBundle extends AbstractBundle
                 new Reference('twig'),
                 new Reference(ActivityGraphProvider::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
                 new Reference(IntegrityStatuses::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+                new Reference(ActionReverts::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
             ])
             ->tag('controller.service_arguments')
+        ;
+
+        // without the Doctrine provider too: the command then tells that it is not configured for this environment
+        $services->set(DoctorCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:doctor'])
         ;
 
         // UserProvider (autowired)
@@ -757,6 +807,14 @@ class DHAuditorBundle extends AbstractBundle
                 ->args([new Reference(Configuration::class)])
             ;
             $services->alias('dh_auditor.messenger.blame_context_middleware', BlameContextMiddleware::class);
+        }
+
+        // run of the tool calls of the Symfony AI agents (see AttributeAgentToolsCompilerPass); 1.0.0-BETA1 has no such event
+        if (class_exists(ToolCallsRequested::class)) {
+            $services->set(AgentRunTracker::class)
+                ->args([new Reference(BlameContextStack::class)])
+                ->tag('kernel.event_listener', ['event' => ToolCallsRequested::class, 'priority' => AgentRunTracker::PRIORITY])
+            ;
         }
 
         // Twig extension (uses #[AsTwigFilter] attribute)
@@ -915,6 +973,7 @@ class DHAuditorBundle extends AbstractBundle
             'page_size' => Reader::PAGE_SIZE,
             'access_log' => false,
             'integrity' => true,
+            'revert_role' => null,
             'easyadmin_dashboard' => null,
             'activity_graph' => $defaultActivityGraphOptions,
             'cache' => $defaultActivityGraphOptions['cache'],
@@ -943,6 +1002,11 @@ class DHAuditorBundle extends AbstractBundle
                 $doctrine['viewer']['integrity'] ??= true;
                 if (!\is_bool($doctrine['viewer']['integrity'])) {
                     throw new \InvalidArgumentException(\sprintf('The "viewer.integrity" option of the doctrine provider must be a boolean, %s given.', get_debug_type($doctrine['viewer']['integrity'])));
+                }
+
+                $doctrine['viewer']['revert_role'] ??= null;
+                if (null !== $doctrine['viewer']['revert_role'] && (!\is_string($doctrine['viewer']['revert_role']) || '' === $doctrine['viewer']['revert_role'])) {
+                    throw new \InvalidArgumentException(\sprintf('The "viewer.revert_role" option of the doctrine provider must be a role or null, %s given.', '' === $doctrine['viewer']['revert_role'] ? 'an empty string' : get_debug_type($doctrine['viewer']['revert_role'])));
                 }
 
                 $doctrine['viewer']['easyadmin_dashboard'] = $this->normalizeEasyAdminDashboard($doctrine['viewer']['easyadmin_dashboard'] ?? null);

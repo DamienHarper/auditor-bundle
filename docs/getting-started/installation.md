@@ -18,7 +18,7 @@ This guide covers the installation of auditor-bundle in a Symfony application.
 | Symfony                   | 7.4 (LTS) or >= 8.1 |
 | Doctrine DBAL             | >= 4.6  |
 | Doctrine ORM              | >= 3.7  |
-| auditor                   | >= 5.3 (>= 5.4 on Symfony 7.4) |
+| auditor                   | >= 5.4  |
 | auditor-doctrine-provider | >= 2.4  |
 | `ext-intl`                | *       |
 

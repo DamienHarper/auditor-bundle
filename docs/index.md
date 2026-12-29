@@ -23,17 +23,19 @@ description: Overview of auditor-bundle, the Symfony bundle that records Doctrin
 - 🔒 **Security integration** - Uses Symfony's security for user tracking and access control
 - 🌐 **Built-in viewer** - Web interface at `/audit` telling each action as a readable phrase, compare revisions, link to it from your pages
 - 📜 **Histories across entities** - The history of a business object and of the entities attached to it, in the viewer or in your own pages (`<twig:DhAuditor:History>`)
+- ↩️ **Reverts** - Put back everything an action changed, from the viewer (opt-in `viewer.revert_role`) or with `audit:revert`
 - 📤 **Export** - Stream audit entries as NDJSON, JSON or CSV (`/audit/export`)
 - 🕵️ **Access log** - Tell who read or exported the audit: one Monolog line per viewer or export request, without filter values (opt-in `viewer.access_log`)
 - 🛡️ **IP anonymization** - Record anonymized client IPs (`anonymize_ip`)
 - 🤖 **MCP server** - Let AI assistants read the audit log, read-only, over stdio (`audit:mcp`) or HTTP
-- 🧭 **Blame contexts** - Record how a change was made (console command, Messenger message, import…)
+- 🧭 **Blame contexts** - Record how a change was made (console command, Messenger message, AI agent, import…)
 - 🗑️ **Scheduled retention** - Prune old audit entries with Symfony Scheduler
 - 🔗 **Verifiable integrity** - Hash chain and signed checkpoints, sealed on a schedule, checked by `audit:verify` (opt-in)
 - 🖥️ **Console support** - Tracks changes made via console commands
 - 🌍 **Internationalization** - Translations for 9 languages
 - ⚙️ **YAML configuration** - Simple configuration via `dh_auditor.yaml`
 - 📦 **Extra Data** - Attach custom contextual data to audit entries via event listeners
+- 🩺 **Diagnosis** - Find out why a change is not audited: `audit:doctor` command, panel in the Symfony profiler
 - 🧪 **Test assertions** - Assert in your application tests what the audit recorded (`AuditAssertionsTrait`)
 
 ## 🏗️ Architecture Overview

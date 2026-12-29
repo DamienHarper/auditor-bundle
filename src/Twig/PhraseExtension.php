@@ -102,6 +102,15 @@ final readonly class PhraseExtension
     }
 
     /**
+     * Name of the user of an action, without the AI agent that acted for them, or null.
+     */
+    #[AsTwigFilter('dh_auditor_user')]
+    public function user(HistoryItem $item): ?string
+    {
+        return $this->phraser->user($item);
+    }
+
+    /**
      * Where an object reference leads, or null (always null without resolver: no Doctrine provider).
      */
     #[AsTwigFunction('dh_auditor_object_url')]

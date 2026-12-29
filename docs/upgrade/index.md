@@ -20,13 +20,26 @@ This section contains upgrade guides for major versions.
 
 ## ⬆️ Upgrading to 8.5
 
-No schema change. It needs `damienharper/auditor-doctrine-provider` 2.4. Run `assets:install`: `app.css` changed.
+8.5 needs `damienharper/auditor` 5.4 and `damienharper/auditor-doctrine-provider` 2.4. No schema change. Run
+`assets:install`: `app.css` changed.
 
-- **Symfony 7.4 (LTS)** is supported, with auditor 5.4 and auditor-doctrine-provider 2.4 or later. An application on
-  6.x can [upgrade directly](symfony-7-4.md).
+- **Symfony 7.4 (LTS)** is supported. An application on 6.x can [upgrade
+  directly](symfony-7-4.md).
 - `audit:schema:migrate` refuses to start while an entity still has the attributes of a previous version, which PHP
   ignores, and lists the legacy audit tables that belong to no audited entity. `audit:schema:update` warns about the
   attributes.
+- **Diagnosis**: `audit:doctor` checks the setup and explains why an entity or a field is not audited, and an **Auditor**
+  panel of the Symfony profiler tells what became of each change of a request (see
+  [Troubleshooting](../troubleshooting.md)). In debug mode only, with nothing to configure.
+- **AI agents**: with `symfony/ai-agent`, the changes made by the tools of an agent are written in an `agent` blame
+  context (see [AI agents](../customization/blame-context.md#-ai-agents)); the blamed user does not change. Their origin
+  is `BlameOrigin::Agent`, no longer the web request: a `match` on the origin needs that case, or a `default` arm.
+- **Reverts**: the `audit:revert` command puts back what an action changed. The viewer does it too once
+  [`viewer.revert_role`](../viewer/index.md#-reverting-an-action) is set; it stays read-only otherwise. An override of
+  `Audit/transaction_stream.html.twig` needs the button (`canRevert`).
+- **Templates**: the author of such an action is told as "Agent “support” (for alice)". `item|dh_auditor_author` returns
+  that text, and `item|dh_auditor_user` the name of the user alone: use the latter in an overridden
+  `Audit/user_stream.html.twig`.
 - **EasyAdmin**: with EasyAdmin 5.12 or later, `HistoryField` shows the actions in the Timeline component of EasyAdmin
   (see [Timeline](../viewer/easyadmin.md#timeline)). An override of `History/_row.html.twig` no longer applies to the
   field: override `EasyAdmin/_timeline.html.twig`, or keep the rows with

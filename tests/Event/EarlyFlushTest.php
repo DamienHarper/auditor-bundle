@@ -96,6 +96,45 @@ final class EarlyFlushTest extends KernelTestCase
         $this->assertSame([$subscriber], array_values($eventManager->getListeners(Events::postFlush)));
     }
 
+    /**
+     * An onFlush listener running after the subscriber throws: the database transaction has not begun, so nothing is
+     * rolled back.
+     */
+    public function testEntriesOfAFlushThatFailedBeforeItsTransactionAreNotWrittenWithTheNextOne(): void
+    {
+        $this->setUpSchemas('same_storage');
+        $entityManager = $this->entityManager();
+        $entityManager->getEventManager()->addEventListener(Events::onFlush, new class {
+            private bool $failed = false;
+
+            public function onFlush(): void
+            {
+                if (!$this->failed) {
+                    $this->failed = true;
+
+                    throw new \RuntimeException('flush failed');
+                }
+            }
+        });
+
+        $entityManager->persist(new Tag()->setTitle('never saved'));
+
+        try {
+            $entityManager->flush();
+            $this->fail('The flush must fail.');
+        } catch (\RuntimeException $runtimeException) {
+            $this->assertSame('flush failed', $runtimeException->getMessage());
+        }
+
+        $entityManager->clear();
+        $entityManager->persist(new Tag()->setTitle('saved'));
+        $entityManager->flush();
+
+        $entries = $this->createReader($this->doctrineProvider())->createQuery(Tag::class)->execute();
+        $this->assertCount(1, $entries);
+        $this->assertSame('saved', $entries[0]->getDiffs()['title']['new'] ?? null);
+    }
+
     protected static function getKernelClass(): string
     {
         return TestKernel::class;

@@ -122,6 +122,7 @@ dh_auditor:
                     layout: 'bottom'                # 'bottom' or 'inline'
                 easyadmin_dashboard: ~              # EasyAdmin dashboard controller class that shows the viewer
                 access_log: false                   # log each viewer / export request (Monolog channel "auditor", info)
+                revert_role: ~                      # role that may revert an action from its page (off when null; needs CSRF protection)
                 integrity: true                     # state of the chained tables, "Sealed" actions (nothing verified at page load)
             retention:                              # scheduled pruning, disabled unless schedule is set
                 schedule: ~                         # cron expression, e.g. '0 3 * * *'
@@ -208,6 +209,10 @@ Secure it in two layers:
    `view` roles are set, denies it when roles are set and no user is authenticated, and otherwise requires any one
    of the roles. The same check filters the viewer, `/audit/export`, `dh_auditor_last_change()` and the History
    component.
+
+Reverting an action from the viewer: `viewer.revert_role: ROLE_…` adds a button to the page of an action, for the users who
+have that role and see every entry of the action (`view` roles, `read_scope`). The plan is shown before it is confirmed
+(POST with a CSRF token). From a terminal: `audit:revert`, which checks no role.
 
 Who read or exported the audit: `viewer.access_log: true` logs one line per viewer / export request (`auditor` channel,
 `info`): route and its parameters, the query parameters the viewer reads (filter values replaced with `***`), status
@@ -323,6 +328,8 @@ Blame context ("how" a change was made, stored in the `via` key of the `blame` J
 - console commands are blamed automatically: user = command name, `via` = `console`;
 - Messenger: add the `dh_auditor.messenger.blame_context_middleware` middleware to your buses so a worker blames the
   user who dispatched the message;
+- Symfony AI: the changes made by the tools of an agent get `via` = `agent` (its name, the tool, the call, the
+  conversation) automatically; the person it acts for stays the blamed user;
 - your code: inject `DH\Auditor\Blame\BlameContextStack` and wrap the work in
   `$stack->run(new BlameContext('import', 'Batch #42'), fn () => $em->flush())`.
 
@@ -347,8 +354,10 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 |---|---|
 | `audit:schema:update` | Create/update audit tables (`--dump-sql`, `--force`); refuses legacy v1 tables |
 | `audit:schema:migrate` | Convert 7.x (schema v1) audit tables to v2 (`--dump-sql`, `--force`, `--convert-all`) |
+| `audit:doctor` | Tell why changes are not audited, whole setup or one entity (`entity` argument: FQCN or unique short name), read only; exits 1 on an error or when the given entity is not audited. Run it first when an entry is missing |
 | `audit:clean` | Delete old entries (`keep` argument, ISO 8601 interval, default `P12M`; entity `max_age` policies win; `--dry-run`, `--include`, `--exclude`, `--date`, `--no-confirm`) |
 | `audit:export` | Export entries (`entity` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
+| `audit:revert` | Revert whole actions (transaction ids, or `--agent-run` for everything a run of an AI agent changed): `--dry-run`, `--conflict=refuse\|skip\|overwrite`, `--no-confirm` |
 | `audit:snapshot` | Write a snapshot `insert` entry for existing rows when auditing is added to a populated database (`entities` argument or `--all`, `--batch-size`, `--dry-run`; skips entities that already have a history unless `--force`) |
 | `audit:roots:rebuild` | Rebuild the audit root index after adding `roots` / `#[AuditRoot]` (`--entity`, `--dry-run`); run `audit:schema:update --force` first (it creates the `audit_root` table) |
 | `audit:verify` | Verify the chained audit tables (`entities` argument, `--from-last-seal`, `--anchor=<path>`, `--format=json`) and store a verification record of each (`--no-record`: none, needed where only the verify keys are); exits 1 on a finding |
