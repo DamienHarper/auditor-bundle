@@ -720,6 +720,11 @@ final class HistoryPhraserTest extends TestCase
         $this->assertSame('Utilisateur 42', $phraser->author($this->item(self::entry('insert', Post::class, '1', blame: ['username' => '', 'user_firewall' => 'main'], userId: 42))), 'An empty name is no name.');
         $this->assertSame('alice', $phraser->author($this->item(self::entry('insert', Post::class, '1', blame: ['username' => 'alice', 'via' => ['type' => 'console']]))), 'A command run on behalf of a user.');
         $this->assertSame('bob', $phraser->author($this->item(self::entry('insert', Post::class, '1', blame: ['username' => 'bob', 'via' => ['type' => 'console']], userId: null))), 'A name recorded without user id.');
+
+        $agent = ['type' => 'agent', 'label' => 'support', 'data' => ['tool' => 'refund_order']];
+        $this->assertSame('Agent « support » (pour alice)', $phraser->author($this->item(self::entry('insert', Post::class, '1', blame: ['username' => 'alice', 'via' => $agent]))));
+        $this->assertSame('Agent « support »', $phraser->author($this->item(self::entry('insert', Post::class, '1', blame: ['via' => $agent], userId: null))));
+        $this->assertSame('Agent « support » (pour user #1)', $phraser->author($this->item(self::entry('insert', Post::class, '1', blame: ['username' => 'alice', 'via' => $agent])), 'user #1'));
     }
 
     public function testAuthorNameResolver(): void

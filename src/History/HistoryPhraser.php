@@ -197,24 +197,18 @@ final readonly class HistoryPhraser
     /**
      * Name of the author of an action: the name recorded in the blame ("User 42" when only the id was recorded), or the
      * current one with an AuthorNameResolverInterface service ("Deleted user" when it returns null); without user,
-     * "System", "Command line" or "Anonymous user".
+     * "System", "Command line" or "Anonymous user". An action of an AI agent is told as the agent, for that user.
+     *
+     * @param null|string $user what to call the user, instead of their name
      */
-    public function author(HistoryItem $item): string
+    public function author(HistoryItem $item, ?string $user = null): string
     {
-        $userId = $item->userId;
-        if (null !== $userId && '' !== $userId) {
-            if ($this->authorNameResolver instanceof AuthorNameResolverInterface) {
-                return $this->authorNameResolver->resolve($userId, $item) ?? $this->trans('author.deleted');
-            }
-
-            return null !== $item->username && '' !== $item->username ? $item->username : $this->trans('author.unknown', ['{id}' => (string) $userId]);
+        $user ??= $this->user($item);
+        if (null !== $item->agent) {
+            return null === $user ? $this->trans('author.agent', ['{agent}' => $item->agent]) : $this->trans('author.agent_for', ['{agent}' => $item->agent, '{user}' => $user]);
         }
 
-        if (null !== $item->username && '' !== $item->username) {
-            return $item->username;
-        }
-
-        return match ($item->origin) {
+        return $user ?? match ($item->origin) {
             BlameOrigin::Console => $this->trans('author.console'),
             BlameOrigin::Http => $this->trans('author.anonymous'),
             default => $this->trans('author.system'),
@@ -234,6 +228,23 @@ final readonly class HistoryPhraser
         $short = mb_strrchr($entity, '\\');
 
         return false === $short ? $entity : mb_substr($short, 1);
+    }
+
+    /**
+     * Name of the user of an action, as author() tells it but without the agent that acted for them; null without user.
+     */
+    public function user(HistoryItem $item): ?string
+    {
+        $userId = $item->userId;
+        if (null !== $userId && '' !== $userId) {
+            if ($this->authorNameResolver instanceof AuthorNameResolverInterface) {
+                return $this->authorNameResolver->resolve($userId, $item) ?? $this->trans('author.deleted');
+            }
+
+            return null !== $item->username && '' !== $item->username ? $item->username : $this->trans('author.unknown', ['{id}' => (string) $userId]);
+        }
+
+        return null !== $item->username && '' !== $item->username ? $item->username : null;
     }
 
     /**

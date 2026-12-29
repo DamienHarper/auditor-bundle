@@ -321,7 +321,8 @@ final readonly class TicketUrlResolver implements ObjectUrlResolverInterface
 
 The author is the name recorded with the change ("User 42" when only the user id was recorded); without user,
 "Command line" (a console command), "Anonymous user" (a web request behind a firewall) or "System" (anything else,
-message handlers included).
+message handlers included). An action of an [AI agent](blame-context.md#-ai-agents) is told as the agent, for its user:
+"Agent “support” (for julie)"; `item|dh_auditor_user` gives the name of the user alone.
 
 To show the current name of a user, implement `DH\AuditorBundle\History\AuthorNameResolverInterface` and alias the
 interface to your service: it returns the name, or null for a user that no longer exists ("Deleted user"). It is
@@ -342,6 +343,7 @@ The templates of the bundle, and the partials of `History/` you may override, re
 | `item\|dh_auditor_phrase_text` | the same phrase as plain text |
 | `item\|dh_auditor_shorten(n)` | the first `n` fragments of a phrase, followed by "and 4 other changes" |
 | `item\|dh_auditor_author` | the author of an action |
+| `item\|dh_auditor_user` | the user of an action, without the AI agent that acted for them, or null |
 | `dh_auditor_context(item, rootClass = null, rootId = null)` | what an action was done on ("on Post “Why audit?”") when it changes the fields of one object only, or null |
 | `dh_auditor_entity_name(class, count = 1)` | the name of an entity (`dh_auditor_fields` domain, key FQCN), or its short class name |
 | `dh_auditor_object_url(reference)` | where an object reference leads (`ObjectUrl`), or null |

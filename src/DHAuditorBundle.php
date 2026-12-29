@@ -28,6 +28,7 @@ use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\AdoptAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CleanAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\CreateCheckpointCommand;
+use DH\Auditor\Provider\Doctrine\Persistence\Command\DoctorCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\ExportAuditLogsCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\GenerateIntegrityKeyCommand;
 use DH\Auditor\Provider\Doctrine\Persistence\Command\MigrateSchemaCommand;
@@ -41,16 +42,19 @@ use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Doctrine\Service\AuditingService;
 use DH\Auditor\Provider\Doctrine\Service\StorageService;
 use DH\Auditor\Provider\ProviderInterface;
+use DH\AuditorBundle\Agent\AgentRunTracker;
 use DH\AuditorBundle\Attribute\AsChangeDescriber;
 use DH\AuditorBundle\Command\ClearActivityCacheCommand;
 use DH\AuditorBundle\Command\McpServerCommand;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\McpController;
 use DH\AuditorBundle\Controller\ViewerController;
+use DH\AuditorBundle\DependencyInjection\Compiler\AttributeAgentToolsCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\DoctrineMiddlewareCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterChangeDescribersCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDiffLabelResolversCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterDoctrineListenersCompilerPass;
+use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProfilerCompilerPass;
 use DH\AuditorBundle\DependencyInjection\Compiler\RegisterProvidersCompilerPass;
 use DH\AuditorBundle\EasyAdmin\HistoryActionFactory;
 use DH\AuditorBundle\Event\ConsoleEventSubscriber;
@@ -99,6 +103,8 @@ use Http\Discovery\Psr17Factory as DiscoveryPsr17Factory;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallsRequested;
+use Symfony\AI\Agent\Toolbox\ToolboxInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -176,6 +182,7 @@ class DHAuditorBundle extends AbstractBundle
         $container->addCompilerPass(new DoctrineMiddlewareCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
         // before the registration of the Doctrine listeners by DoctrineBundle (priority 0)
         $container->addCompilerPass(new RegisterDoctrineListenersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
+        $container->addCompilerPass(new RegisterProfilerCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
         $container->addCompilerPass(new RegisterProvidersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
         $container->addCompilerPass(new RegisterDiffLabelResolversCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
 
@@ -183,6 +190,11 @@ class DHAuditorBundle extends AbstractBundle
             $definition->addTag(RegisterChangeDescribersCompilerPass::TAG, ['entity' => $attribute->entity, 'field' => $attribute->field]);
         });
         $container->addCompilerPass(new RegisterChangeDescribersCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+
+        // the changes made by the tools of the Symfony AI agents are attributed to them
+        if (interface_exists(ToolboxInterface::class)) {
+            $container->addCompilerPass(new AttributeAgentToolsCompilerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+        }
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -716,6 +728,12 @@ class DHAuditorBundle extends AbstractBundle
             ->tag('controller.service_arguments')
         ;
 
+        // without the Doctrine provider too: the command then tells that it is not configured for this environment
+        $services->set(DoctorCommand::class)
+            ->call('setAuditor', [new Reference(Auditor::class)])
+            ->tag('console.command', ['command' => 'audit:doctor'])
+        ;
+
         // UserProvider (autowired)
         $services->set(UserProvider::class)->autowire();
         $services->alias('dh_auditor.user_provider', UserProvider::class);
@@ -757,6 +775,14 @@ class DHAuditorBundle extends AbstractBundle
                 ->args([new Reference(Configuration::class)])
             ;
             $services->alias('dh_auditor.messenger.blame_context_middleware', BlameContextMiddleware::class);
+        }
+
+        // run of the tool calls of the Symfony AI agents (see AttributeAgentToolsCompilerPass); 1.0.0-BETA1 has no such event
+        if (class_exists(ToolCallsRequested::class)) {
+            $services->set(AgentRunTracker::class)
+                ->args([new Reference(BlameContextStack::class)])
+                ->tag('kernel.event_listener', ['event' => ToolCallsRequested::class, 'priority' => AgentRunTracker::PRIORITY])
+            ;
         }
 
         // Twig extension (uses #[AsTwigFilter] attribute)

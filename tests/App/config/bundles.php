@@ -8,6 +8,7 @@ use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
+use Symfony\Bundle\WebProfilerBundle\WebProfilerBundle;
 use Symfony\UX\TwigComponent\TwigComponentBundle;
 use Symfonycasts\TailwindBundle\SymfonycastsTailwindBundle;
 use Twig\Extra\TwigExtraBundle\TwigExtraBundle;
@@ -25,4 +26,6 @@ return [
     DAMADoctrineTestBundle::class => ['assertions' => true],
     // environment of the tests of the EasyAdmin integration (tests/EasyAdmin/)
     EasyAdminBundle::class => ['easyadmin' => true],
+    // environment of the tests of the panel of the profiler (tests/Profiler/)
+    WebProfilerBundle::class => ['profiler' => true],
 ];
