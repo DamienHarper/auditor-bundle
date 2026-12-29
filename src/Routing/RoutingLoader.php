@@ -7,6 +7,7 @@ namespace DH\AuditorBundle\Routing;
 use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\AuditorBundle\Controller\ExportController;
 use DH\AuditorBundle\Controller\McpController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Option\EA;
 use Symfony\Component\Config\Loader\Loader;
@@ -43,7 +44,12 @@ final class RoutingLoader extends Loader
         if (Configuration::isViewerEnabledInConfig($this->configuration['viewer'])) {
             // Export routes must be added first so /audit/export takes priority over /audit/{entity}.
             $routeCollection->addCollection($this->attributeRouteControllerLoader->load(ExportController::class));
-            $viewerRoutes = $this->attributeRouteControllerLoader->load(ViewerController::class);
+            $viewerRoutes = new RouteCollection();
+            if (\is_array($this->configuration['viewer']) && null !== ($this->configuration['viewer']['revert_role'] ?? null)) {
+                $viewerRoutes->addCollection($this->attributeRouteControllerLoader->load(RevertController::class));
+            }
+
+            $viewerRoutes->addCollection($this->attributeRouteControllerLoader->load(ViewerController::class));
             $dashboard = \is_array($this->configuration['viewer']) ? $this->configuration['viewer']['easyadmin_dashboard'] ?? null : null;
             if (null !== $dashboard) {
                 // EasyAdmin creates the context of the dashboard (layout, menu, user) for the routes that carry these

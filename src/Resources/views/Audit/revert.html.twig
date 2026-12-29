@@ -1,0 +1,136 @@
+{% extends '@DHAuditor/layout.html.twig' %}
+
+{% block title %}{{ 'audit.revert.title'|trans(domain='auditor') }} · auditor{% endblock %}
+
+{#- An object, or a value as JSON. -#}
+{% macro value(value) -%}
+    {%- if value is null -%}
+        <code class="dh:font-mono dh:text-dh-muted-foreground">null</code>
+    {%- elseif value.class is defined -%}
+        {{ include('@DHAuditor/History/object_reference.html.twig', {reference: value}, with_context = false) }}
+    {%- else -%}
+        <code class="dh:break-words dh:font-mono">{{ value }}</code>
+    {%- endif -%}
+{%- endmacro %}
+
+{#- What prevents the revert, or what it leaves as it is. -#}
+{% macro obstacles(obstacles) -%}
+    <ul class="dh:mt-2 dh:list-disc dh:space-y-1 dh:pl-5">
+        {% for obstacle in obstacles %}
+            <li>
+                {% if obstacle.object %}{{ include('@DHAuditor/History/object_reference.html.twig', {reference: obstacle.object}, with_context = false) }}{% if obstacle.field %} · <span title="{{ obstacle.field }}">{{ dh_auditor_field_label(obstacle.object.class, obstacle.field) }}</span>{% endif %} — {% endif -%}
+                {{ ('audit.revert.obstacle.' ~ obstacle.kind)|trans(domain='auditor') }}
+                {%- if obstacle.reason %} <code class="dh:break-words dh:font-mono dh:text-xs">{{ obstacle.reason }}</code>{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{%- endmacro %}
+
+{% block dh_auditor_content %}
+{#- Root of the viewer content: bounds the reset of viewer.css, for a layout that extends the one of the application -#}
+<div data-dh-auditor-viewer>
+    <nav class="dh:mb-3 dh:text-sm dh:text-dh-muted-foreground" aria-label="breadcrumb">
+        <a href="{{ path('dh_auditor_list_audits') }}" class="dh:hover:underline">{{ 'audit.header.home'|trans(domain='auditor') }}</a>
+        <span class="dh:mx-1">/</span>
+        <a href="{{ path('dh_auditor_show_transaction_stream', {hash: hash}) }}" class="dh:break-all dh:hover:underline">{{ hash }}</a>
+        <span class="dh:mx-1">/</span>
+        <span>{{ 'audit.revert.title'|trans(domain='auditor') }}</span>
+    </nav>
+
+    <h1 class="dh:text-xl dh:font-semibold dh:leading-snug">{{ 'audit.revert.title'|trans(domain='auditor') }}</h1>
+    <p class="dh:mt-1 dh:text-sm dh:text-dh-muted-foreground">{{ 'audit.revert.help'|trans(domain='auditor') }}</p>
+
+    {% if isChanged %}
+        <p role="alert" class="dh:mt-4 dh:rounded-lg dh:border dh:border-dh-warning-border dh:bg-dh-warning dh:px-4 dh:py-3 dh:text-sm dh:text-dh-warning-foreground">{{ 'audit.revert.changed'|trans(domain='auditor') }}</p>
+    {% endif %}
+
+    {% if error %}
+        <p role="alert" class="dh:mt-4 dh:rounded-lg dh:border dh:border-dh-warning-border dh:bg-dh-warning dh:px-4 dh:py-3 dh:text-sm dh:text-dh-warning-foreground">{{ 'audit.revert.impossible'|trans(domain='auditor') }} <code class="dh:break-words dh:font-mono dh:text-xs">{{ error }}</code></p>
+    {% else %}
+        {% if obstacles is not empty %}
+            <section class="dh:mt-4 dh:rounded-lg dh:border dh:border-dh-warning-border dh:bg-dh-warning dh:px-4 dh:py-3 dh:text-sm dh:text-dh-warning-foreground">
+                <h2 class="dh:font-semibold">{{ 'audit.revert.obstacles'|trans(domain='auditor') }}</h2>
+                {{ _self.obstacles(obstacles) }}
+            </section>
+        {% endif %}
+
+        {% if obstacles is not empty or strategy != 'refuse' %}
+            <nav class="dh:mt-4 dh:text-sm" aria-label="{{ 'audit.revert.strategy.label'|trans(domain='auditor') }}">
+                <span class="dh:text-dh-muted-foreground">{{ 'audit.revert.strategy.label'|trans(domain='auditor') }}</span>
+                <span class="dh:mt-2 dh:flex dh:flex-wrap dh:gap-2">
+                    {% for name in strategies %}
+                        <a href="{{ path('dh_auditor_revert_transaction', {hash: hash, conflict: name}) }}" class="dh-auditor-control dh:inline-flex dh:items-center{% if name == strategy %} dh:font-semibold dh:ring-2 dh:ring-dh-ring{% endif %}"{% if name == strategy %} aria-current="true"{% endif %}>{{ ('audit.revert.strategy.' ~ name)|trans(domain='auditor') }}</a>
+                    {% endfor %}
+                </span>
+            </nav>
+        {% endif %}
+
+        {% if operations is empty %}
+            {% if obstacles is empty %}
+                <p class="dh:mt-6 dh:text-sm">{{ 'audit.revert.nothing'|trans(domain='auditor') }}</p>
+            {% endif %}
+        {% else %}
+            <div class="dh:mt-6 dh:overflow-x-auto dh:rounded-xl dh:border dh:border-dh-border dh:bg-dh-card">
+                <table class="dh:w-full dh:min-w-[48rem] dh:table-fixed dh:text-left dh:text-sm dh:text-dh-foreground">
+                    <colgroup>
+                        <col class="dh:w-[14%]">
+                        <col class="dh:w-1/4">
+                    </colgroup>
+                    <thead class="dh:bg-dh-muted/50 dh:text-xs dh:text-dh-muted-foreground">
+                        <tr>
+                            <th class="dh:px-3 dh:py-2 dh:font-medium">{{ 'audit.revert.operation.label'|trans(domain='auditor') }}</th>
+                            <th class="dh:px-3 dh:py-2 dh:font-medium">{{ 'audit.history.object'|trans(domain='auditor') }}</th>
+                            <th class="dh:px-3 dh:py-2 dh:font-medium">{{ 'audit.history.field'|trans(domain='auditor') }}</th>
+                            <th class="dh:px-3 dh:py-2 dh:font-medium">{{ 'audit.revert.current'|trans(domain='auditor') }}</th>
+                            <th class="dh:px-3 dh:py-2 dh:font-medium">{{ 'audit.revert.put_back'|trans(domain='auditor') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="dh:divide-y dh:divide-dh-border dh:align-top">
+                        {% for operation in operations %}
+                            {% for change in operation.changes %}
+                                <tr>
+                                    <td class="dh:px-3 dh:py-2">{% if loop.first %}{{ ('audit.revert.operation.' ~ operation.kind)|trans(domain='auditor') }}{% endif %}</td>
+                                    <td class="dh:break-words dh:px-3 dh:py-2">{% if loop.first %}{{ include('@DHAuditor/History/object_reference.html.twig', {reference: operation.object}, with_context = false) }}{% endif %}</td>
+                                    <td class="dh:break-words dh:px-3 dh:py-2" title="{{ change.field }}">{{ dh_auditor_field_label(operation.object.class, change.field) }}</td>
+                                    <td class="dh:break-words dh:px-3 dh:py-2">{% if operation.kind not in ['create', 'link'] %}{{ _self.value(change.old) }}{% endif %}</td>
+                                    <td class="dh:break-words dh:px-3 dh:py-2">{% if operation.kind != 'unlink' %}{{ _self.value(change.new) }}{% endif %}</td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td class="dh:px-3 dh:py-2">{{ ('audit.revert.operation.' ~ operation.kind)|trans(domain='auditor') }}</td>
+                                    <td class="dh:break-words dh:px-3 dh:py-2">{{ include('@DHAuditor/History/object_reference.html.twig', {reference: operation.object}, with_context = false) }}</td>
+                                    <td class="dh:px-3 dh:py-2 dh:text-dh-muted-foreground" colspan="3">—</td>
+                                </tr>
+                            {% endfor %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+        {% if overwritten is not empty %}
+            <section class="dh:mt-6 dh:text-sm">
+                <h2 class="dh:font-semibold">{{ 'audit.revert.overwritten'|trans(domain='auditor') }}</h2>
+                {{ _self.obstacles(overwritten) }}
+            </section>
+        {% endif %}
+
+        {% if notices is not empty %}
+            <section class="dh:mt-6 dh:text-sm">
+                <h2 class="dh:font-semibold">{{ 'audit.revert.notices'|trans(domain='auditor') }}</h2>
+                {{ _self.obstacles(notices) }}
+            </section>
+        {% endif %}
+    {% endif %}
+
+    <form method="post" action="{{ path('dh_auditor_revert_transaction', {hash: hash}) }}" class="dh:mt-6 dh:flex dh:gap-2">
+        {% if fingerprint %}
+            <input type="hidden" name="_token" value="{{ token }}">
+            <input type="hidden" name="conflict" value="{{ strategy }}">
+            <input type="hidden" name="plan" value="{{ fingerprint }}">
+            <button type="submit" class="dh-auditor-control dh-auditor-control-primary">{{ 'audit.revert.confirm'|trans(domain='auditor') }}</button>
+        {% endif %}
+        <a href="{{ path('dh_auditor_show_transaction_stream', {hash: hash}) }}" class="dh-auditor-control dh:inline-flex dh:items-center">{{ 'audit.revert.cancel'|trans(domain='auditor') }}</a>
+    </form>
+</div>
+{% endblock %}

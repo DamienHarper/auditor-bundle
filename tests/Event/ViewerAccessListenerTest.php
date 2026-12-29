@@ -7,6 +7,7 @@ namespace DH\AuditorBundle\Tests\Event;
 use DH\Auditor\Configuration;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\Event\ViewerAccessListener;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,6 +57,7 @@ final class ViewerAccessListenerTest extends TestCase
         $this->assertSame('Audit viewer request: {route}', $message);
         $this->assertSame([
             'route' => 'dh_auditor_show_entity_stream',
+            'method' => 'GET',
             'route_params' => ['entity' => 'App-Entity-Post', 'id' => '1'],
             'query' => ['what' => 'update'],
             'unknown_params' => 0,
@@ -64,6 +66,20 @@ final class ViewerAccessListenerTest extends TestCase
             'impersonator' => null,
             'ip' => '192.168.1.42',
         ], $context);
+    }
+
+    /**
+     * The form sends the strategy in its body: neither its token nor the fingerprint of the plan are logged.
+     */
+    public function testARevertIsToldFromItsPlan(): void
+    {
+        $request = Request::create('/audit/transaction/01/revert?q=1', 'POST', ['conflict' => 'overwrite', '_token' => 'secret', 'plan' => 'fingerprint']);
+        $request->attributes->set('_controller', RevertController::class.'::revertAction');
+
+        $this->handle($this->listener(null), $request);
+
+        $context = $this->records[0][2];
+        $this->assertSame(['POST', ['conflict' => 'overwrite'], 1], [$context['method'], $context['query'], $context['unknown_params']]);
     }
 
     public function testADeniedExportWithoutUserIsLogged(): void
@@ -150,7 +166,7 @@ final class ViewerAccessListenerTest extends TestCase
     public function testTheRoutesOfTheViewerAreKnown(): void
     {
         $routes = [];
-        foreach ([ViewerController::class, ExportController::class] as $controller) {
+        foreach ([ViewerController::class, ExportController::class, RevertController::class] as $controller) {
             foreach (new \ReflectionClass($controller)->getMethods() as $method) {
                 foreach ($method->getAttributes(Route::class) as $attribute) {
                     $routes[] = $attribute->newInstance()->name;
@@ -183,6 +199,7 @@ final class ViewerAccessListenerTest extends TestCase
             'sort' => 'count_desc',
             'origin' => 'console',
             'when' => '30',
+            'conflict' => 'skip',
             'who' => '42',
             'field' => 'email',
             'id' => '1',
@@ -203,6 +220,7 @@ final class ViewerAccessListenerTest extends TestCase
             'sort' => 'count_desc',
             'origin' => 'console',
             'when' => '30',
+            'conflict' => 'skip',
             'who' => '***',
             'field' => '***',
             'id' => '***',

@@ -6,6 +6,9 @@ namespace DH\AuditorBundle\Tests;
 
 use DH\Auditor\History\BlameOrigin;
 use DH\Auditor\Model\TransactionType;
+use DH\Auditor\Revert\ConflictStrategy;
+use DH\Auditor\Revert\ObstacleKind;
+use DH\Auditor\Revert\OperationKind;
 use DH\AuditorBundle\Enum\EntitySort;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Small;
@@ -71,6 +74,9 @@ final class ViewerTranslationsTest extends TestCase
             ...array_map(static fn (BlameOrigin $origin): string => 'audit.history.origin.'.$origin->value, BlameOrigin::cases()),
             ...array_map(static fn (BlameOrigin $origin): string => 'audit.history.origin_help.'.$origin->value, BlameOrigin::cases()),
             ...array_map(static fn (EntitySort $sort): string => 'audit.sort.'.$sort->value, EntitySort::cases()),
+            ...array_map(static fn (ConflictStrategy $strategy): string => 'audit.revert.strategy.'.$strategy->value, ConflictStrategy::cases()),
+            ...array_map(static fn (OperationKind $kind): string => 'audit.revert.operation.'.$kind->value, OperationKind::cases()),
+            ...array_map(static fn (ObstacleKind $kind): string => 'audit.revert.obstacle.'.$kind->value, ObstacleKind::cases()),
         ];
 
         $this->assertSame([], array_values(array_diff($built, $keys)));

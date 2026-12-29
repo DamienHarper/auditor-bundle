@@ -8,7 +8,9 @@ use DH\Auditor\Configuration;
 use DH\Auditor\History\BlameOrigin;
 use DH\Auditor\Model\TransactionType;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
+use DH\Auditor\Revert\ConflictStrategy;
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\Enum\EntitySort;
 use DH\AuditorBundle\Helper\UrlHelper;
@@ -28,7 +30,7 @@ use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
  * The request is marked as soon as it is routed, before the firewall: a request denied by an access_control rule is
  * logged, as one denied by the view roles of the controller, with its status code. Nothing is logged while auditor
  * is disabled. The client IP comes from the security provider of the auditor configuration, like the IP of the audit
- * entries. Of the query string, only the names the viewer and the export read are logged, and only the values that
+ * entries. Of the parameters, only the names the viewer and the export read are logged, and only the values that
  * belong to a closed set (formats, enumerations, page numbers, audited entities): a filter value never reaches the log.
  */
 final readonly class ViewerAccessListener
@@ -42,7 +44,7 @@ final readonly class ViewerAccessListener
      * Query parameters read by the viewer and the export: the others are only counted.
      */
     private const array KNOWN_PARAMETERS = [
-        'after', 'anonymize', 'attached', 'blame_id', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
+        'after', 'anonymize', 'attached', 'blame_id', 'conflict', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
         'id', 'on', 'origin', 'page', 'sort', 'to', 'type', 'user', 'what', 'when', 'who',
     ];
 
@@ -59,7 +61,7 @@ final readonly class ViewerAccessListener
      * Routes of the viewer and of the export: the only names of ?routeName=… that are logged when the page is refused.
      */
     private const array ROUTES = [
-        'dh_auditor_compare_revisions', 'dh_auditor_export', 'dh_auditor_list_audits', 'dh_auditor_select_revisions',
+        'dh_auditor_compare_revisions', 'dh_auditor_export', 'dh_auditor_list_audits', RevertController::ROUTE, 'dh_auditor_select_revisions',
         'dh_auditor_show_entity_stream', 'dh_auditor_show_transaction_stream', 'dh_auditor_show_user_stream',
     ];
 
@@ -103,6 +105,7 @@ final readonly class ViewerAccessListener
 
         $this->logger->info('Audit viewer request: {route}', [
             'route' => $route,
+            'method' => $request->getMethod(),
             'route_params' => $routeParameters,
             'query' => $query,
             'unknown_params' => $unknown,
@@ -155,7 +158,7 @@ final readonly class ViewerAccessListener
         }
 
         if (\is_object($controller)) {
-            return $controller instanceof ViewerController || $controller instanceof ExportController;
+            return $controller instanceof ViewerController || $controller instanceof ExportController || $controller instanceof RevertController;
         }
 
         if (!\is_string($controller)) {
@@ -164,7 +167,7 @@ final readonly class ViewerAccessListener
 
         $class = explode('::', $controller, 2)[0];
 
-        return ViewerController::class === $class || ExportController::class === $class;
+        return \in_array($class, [ViewerController::class, ExportController::class, RevertController::class], true);
     }
 
     /**
@@ -174,7 +177,9 @@ final readonly class ViewerAccessListener
     {
         $query = [];
         $unknown = 0;
-        foreach ($request->query->all() as $name => $value) {
+        // the form of a revert sends its strategy in the body, with a token and a fingerprint that are not logged
+        $body = array_intersect_key($request->request->all(), ['conflict' => true]);
+        foreach ([...$request->query->all(), ...$body] as $name => $value) {
             $name = (string) $name;
             if (!\in_array($name, self::KNOWN_PARAMETERS, true)) {
                 ++$unknown;
@@ -192,6 +197,7 @@ final readonly class ViewerAccessListener
     {
         return match ($name) {
             'anonymize', 'attached' => \in_array($value, self::BOOLEANS, true),
+            'conflict' => ConflictStrategy::tryFrom($value) instanceof ConflictStrategy,
             'format' => \in_array($value, self::FORMATS, true),
             'type', 'what' => TransactionType::tryFrom($value) instanceof TransactionType,
             'origin' => BlameOrigin::tryFrom($value) instanceof BlameOrigin,

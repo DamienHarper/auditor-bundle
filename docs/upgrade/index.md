@@ -34,6 +34,9 @@ This section contains upgrade guides for major versions.
 - **AI agents**: with `symfony/ai-agent`, the changes made by the tools of an agent are written in an `agent` blame
   context (see [AI agents](../customization/blame-context.md#-ai-agents)); the blamed user does not change. Their origin
   is `BlameOrigin::Agent`, no longer the web request: a `match` on the origin needs that case, or a `default` arm.
+- **Reverts**: the `audit:revert` command puts back what an action changed. The viewer does it too once
+  [`viewer.revert_role`](../viewer/index.md#-reverting-an-action) is set; it stays read-only otherwise. An override of
+  `Audit/transaction_stream.html.twig` needs the button (`canRevert`).
 - **Templates**: the author of such an action is told as "Agent “support” (for alice)". `item|dh_auditor_author` returns
   that text, and `item|dh_auditor_user` the name of the user alone: use the latter in an overridden
   `Audit/user_stream.html.twig`.

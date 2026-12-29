@@ -6,6 +6,7 @@ namespace DH\AuditorBundle\Event;
 
 use DH\Auditor\Auditor;
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
@@ -30,8 +31,8 @@ final readonly class ViewerEventSubscriber
             $controller = $controller[0];
         }
 
-        // the export is a page of the viewer: it follows the same switches
-        if (!$controller instanceof ViewerController && !$controller instanceof ExportController) {
+        // the export and the revert are pages of the viewer: they follow the same switches
+        if (!$controller instanceof ViewerController && !$controller instanceof ExportController && !$controller instanceof RevertController) {
             return;
         }
 

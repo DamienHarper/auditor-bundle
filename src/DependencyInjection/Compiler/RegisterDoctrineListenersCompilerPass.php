@@ -70,7 +70,7 @@ final class RegisterDoctrineListenersCompilerPass implements CompilerPassInterfa
             return;
         }
 
-        $events = [Events::onFlush, Events::postFlush];
+        $events = [Events::preFlush, Events::onFlush, Events::postFlush];
         if (class_exists(SoftDeleteableListener::class)) {
             $events[] = SoftDeleteableListener::POST_SOFT_DELETE;
         }

@@ -31,6 +31,7 @@ use DH\AuditorBundle\History\Phrase;
 use DH\AuditorBundle\Tests\Controller\ViewerControllerTest;
 use DH\AuditorBundle\Viewer\ActionCursor;
 use DH\AuditorBundle\Viewer\ActionNavigator;
+use DH\AuditorBundle\Viewer\ActionReverts;
 use DH\AuditorBundle\Viewer\ActivityGraphProvider;
 use DH\AuditorBundle\Viewer\HistoryFilters;
 use DH\AuditorBundle\Viewer\HistoryRows;
@@ -73,6 +74,7 @@ final readonly class ViewerController
         private Environment $environment,
         private ?ActivityGraphProvider $activityGraphProvider = null,
         private ?IntegrityStatuses $integrity = null,
+        private ?ActionReverts $reverts = null,
     ) {}
 
     /**
@@ -133,11 +135,12 @@ final readonly class ViewerController
     {
         $entries = [];
         $tables = [];
-        foreach ($reader->getAuditsByTransactionId($hash) as $entity => $entityEntries) {
-            \assert(\is_string($entity) && \is_array($entityEntries));
+
+        /** @var array<string, list<Entry>> $audits */
+        $audits = $reader->getAuditsByTransactionId($hash);
+        foreach ($audits as $entity => $entityEntries) {
             $tables[$entity] = $reader->getEntityAuditTableName($entity);
             foreach ($entityEntries as $entry) {
-                \assert($entry instanceof Entry);
                 $entries[] = ['entity' => $entity, 'entry' => $entry];
             }
         }
@@ -182,6 +185,7 @@ final readonly class ViewerController
             'ulidDate' => $this->ulidDate($hash)?->setTimezone($this->timezone($reader)),
             'root' => $root,
             'neighbours' => $neighbours,
+            'canRevert' => $this->reverts instanceof ActionReverts && $this->reverts->isGranted() && $this->reverts->isRevertible($hash, $audits),
         ]);
     }
 
