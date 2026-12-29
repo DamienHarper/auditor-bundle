@@ -53,6 +53,7 @@ dh_auditor:
             viewer:
                 enabled: true
                 access_log: true
+                revert_role: ROLE_REVERT
 
             # Invokable service (callable) that maps audit events to storage services
             storage_mapper: ~
@@ -65,4 +66,5 @@ when@easyadmin:
                 viewer:
                     enabled: true
                     access_log: true
+                    revert_role: ROLE_REVERT
                     easyadmin_dashboard: DH\AuditorBundle\Tests\App\EasyAdmin\DashboardController

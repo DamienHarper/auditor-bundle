@@ -7,6 +7,7 @@ namespace DH\AuditorBundle\Tests\Event;
 use DH\Auditor\Configuration;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\Event\ViewerAccessListener;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -150,7 +151,7 @@ final class ViewerAccessListenerTest extends TestCase
     public function testTheRoutesOfTheViewerAreKnown(): void
     {
         $routes = [];
-        foreach ([ViewerController::class, ExportController::class] as $controller) {
+        foreach ([ViewerController::class, ExportController::class, RevertController::class] as $controller) {
             foreach (new \ReflectionClass($controller)->getMethods() as $method) {
                 foreach ($method->getAttributes(Route::class) as $attribute) {
                     $routes[] = $attribute->newInstance()->name;
@@ -183,6 +184,7 @@ final class ViewerAccessListenerTest extends TestCase
             'sort' => 'count_desc',
             'origin' => 'console',
             'when' => '30',
+            'conflict' => 'skip',
             'who' => '42',
             'field' => 'email',
             'id' => '1',
@@ -203,6 +205,7 @@ final class ViewerAccessListenerTest extends TestCase
             'sort' => 'count_desc',
             'origin' => 'console',
             'when' => '30',
+            'conflict' => 'skip',
             'who' => '***',
             'field' => '***',
             'id' => '***',

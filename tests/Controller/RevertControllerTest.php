@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DH\AuditorBundle\Tests\Controller;
+
+use DH\Auditor\Model\Entry;
+use DH\Auditor\Provider\Doctrine\DoctrineProvider;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
+use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
+use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
+use DH\Auditor\Tests\Provider\Doctrine\Traits\ReaderTrait;
+use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\Small;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\AbstractBrowser;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+
+/**
+ * @internal
+ */
+#[Small]
+final class RevertControllerTest extends WebTestCase
+{
+    use BlogSchemaSetupTrait;
+    use ReaderTrait;
+
+    private AbstractBrowser $client;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+
+        $this->createAndInitDoctrineProvider();
+        $this->configureEntities();
+        $this->setupEntitySchemas();
+        $this->setupAuditSchemas();
+        $this->setupEntities();
+
+        $entities = $this->provider->getConfiguration()->getEntities();
+        $entities[Author::class]['roles']['view'] = ['ROLE_1'];
+        $this->provider->getConfiguration()->setEntities($entities);
+    }
+
+    public function testAnActionIsRevertedOnceConfirmed(): void
+    {
+        $hash = $this->editPost('Edited');
+        $this->login('ROLE_REVERT');
+
+        $action = $this->client->request('GET', '/audit/transaction/'.$hash);
+        $page = $this->client->click($action->filter('a[href$="/revert"]')->link());
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('Edited', $this->titleOfThePost(), 'Nothing is written before the confirmation');
+        $cells = $page->filter('tbody td')->each(static fn (Crawler $cell): string => $cell->text());
+        $this->assertSame(['Change', 'Edited', 'title', '"Edited"', '"First post"'], [$cells[0], $cells[1], mb_strtolower($cells[2]), $cells[3], $cells[4]]);
+
+        $this->client->submit($page->filter('form')->form());
+
+        $this->assertResponseRedirects('/audit/transaction/'.$hash, 303);
+        $this->assertSame('First post', $this->titleOfThePost());
+        $this->assertSelectorTextContains('[role="status"]', 'The action was reverted.', '', $this->client->followRedirect());
+
+        $entry = $this->latestEntryOfThePost();
+        $this->assertSame('revert.user', $entry->username);
+        $this->assertSame(['transactions' => [$hash]], $entry->via['data'] ?? null);
+        $this->assertSame('main', $entry->userFirewall);
+
+        $this->assertCount(0, $this->client->request('GET', '/audit/transaction/'.$hash)->filter('[role="status"]'), 'The message is shown once');
+        $revert = $this->client->request('GET', '/audit/transaction/'.$entry->transactionId);
+        $this->assertStringEndsWith('/audit/transaction/'.$hash, $revert->selectLink($hash)->link()->getUri(), 'The revert leads to the action');
+        $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertStringContainsString('There is nothing to revert', $page->text());
+        $this->assertCount(0, $page->filter('button[type="submit"]'));
+    }
+
+    public function testTheRoleIsNeeded(): void
+    {
+        $hash = $this->editPost('Edited');
+        $this->login();
+
+        $this->assertCount(0, $this->client->request('GET', '/audit/transaction/'.$hash)->filter('a[href$="/revert"]'));
+
+        $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request('POST', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseStatusCodeSame(403);
+    }
+
+    public function testAnActionHiddenInPartIsNotReverted(): void
+    {
+        $post = $this->entityManager()->find(Post::class, 1);
+        $author = $this->entityManager()->find(Author::class, 1);
+        \assert($post instanceof Post && $author instanceof Author);
+        $post->setTitle('Edited');
+        $author->setFullname('Someone else');
+        $this->entityManager()->flush();
+        $hash = (string) $this->latestEntryOfThePost()->transactionId;
+
+        $this->login('ROLE_REVERT');
+        $this->assertCount(0, $this->client->request('GET', '/audit/transaction/'.$hash)->filter('a[href$="/revert"]'));
+        $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseStatusCodeSame(403);
+
+        $this->login('ROLE_REVERT', 'ROLE_1');
+        $this->assertCount(1, $this->client->request('GET', '/audit/transaction/'.$hash)->filter('a[href$="/revert"]'));
+        $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseIsSuccessful();
+    }
+
+    public function testAnActionHiddenInPartByTheReadScopeIsNotReverted(): void
+    {
+        $posts = $this->entityManager()->getRepository(Post::class)->findBy(['id' => [1, 2]]);
+        foreach ($posts as $post) {
+            $post->setTitle('Edited');
+        }
+
+        $this->entityManager()->flush();
+        $hash = (string) $this->latestEntryOfThePost()->transactionId;
+        $this->provider->getConfiguration()->setReadScope(static function (Query $query): void {
+            $query->addFilter(new SimpleFilter(Query::OBJECT_ID, '1'));
+        });
+        $this->login('ROLE_REVERT');
+
+        $this->assertCount(0, $this->client->request('GET', '/audit/transaction/'.$hash)->filter('a[href$="/revert"]'));
+        $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseStatusCodeSame(403);
+    }
+
+    public function testAnUnknownAction(): void
+    {
+        $this->login('ROLE_REVERT');
+
+        $this->client->request('GET', '/audit/transaction/01JGMEXAMPLE0000000000000A/revert');
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testAnUnknownStrategy(): void
+    {
+        $this->login('ROLE_REVERT');
+
+        $this->client->request('GET', '/audit/transaction/'.$this->editPost('Edited').'/revert?conflict=force');
+        $this->assertResponseStatusCodeSame(400);
+    }
+
+    public function testTheTokenIsChecked(): void
+    {
+        $hash = $this->editPost('Edited');
+        $this->login('ROLE_REVERT');
+        $form = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert')->filter('form')->form();
+        $form['_token'] = 'forged';
+        $this->client->submit($form);
+
+        $this->assertResponseStatusCodeSame(403);
+        $this->assertSame('Edited', $this->titleOfThePost());
+    }
+
+    public function testNothingIsWrittenWhenThePlanChanged(): void
+    {
+        $hash = $this->editPost('Edited');
+        $this->login('ROLE_REVERT');
+        $form = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert?conflict=overwrite')->filter('form')->form();
+        $this->editPost('Edited again');
+        $page = $this->client->submit($form);
+
+        $this->assertResponseStatusCodeSame(409);
+        $this->assertSame('Edited again', $this->titleOfThePost());
+        $this->assertStringContainsString('Nothing was written', $page->filter('[role="alert"]')->text());
+        $this->assertStringContainsString('"Edited again"', $page->filter('tbody')->text());
+
+        $this->client->submit($page->filter('form')->form());
+        $this->assertResponseRedirects();
+        $this->assertSame('First post', $this->titleOfThePost(), 'The new plan was confirmed');
+    }
+
+    public function testAConflictIsShownWithTheWaysToRevertAnyway(): void
+    {
+        $hash = $this->editPost('Edited');
+        $this->editPost('Edited again');
+        $this->login('ROLE_REVERT');
+        $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+
+        $this->assertStringContainsString('changed since this action.', $page->filter('section li')->text());
+        $this->assertCount(0, $page->filter('button[type="submit"]'));
+        $this->assertSame('Revert nothing', $page->filter('a[aria-current="true"]')->text());
+
+        $page = $this->client->click($page->selectLink('Leave it as it is')->link());
+        $this->assertStringContainsString('What is not put back', $page->text());
+        $this->assertCount(0, $page->filter('button[type="submit"]'), 'The title was the only change');
+
+        $page = $this->client->click($page->selectLink('Overwrite it')->link());
+        $this->assertStringContainsString('What is overwritten', $page->text());
+        $this->assertStringNotContainsString('What is not put back', $page->text());
+        $this->client->submit($page->filter('form')->form());
+        $this->assertResponseRedirects();
+        $this->assertSame('First post', $this->titleOfThePost());
+    }
+
+    public function testAnObjectThatTheUserMayNotViewIsNotNamed(): void
+    {
+        $entities = $this->provider->getConfiguration()->getEntities();
+        $entities[Author::class]['roles']['view'] = ['ROLE_REVERT'];
+        $entities[Post::class]['roles']['view'] = ['ROLE_1'];
+        $this->provider->getConfiguration()->setEntities($entities);
+
+        $author = new Author();
+        $author->setFullname('New author')->setEmail('new@example.com');
+        $this->entityManager()->persist($author);
+        $this->entityManager()->flush();
+        $this->entityManager()->find(Post::class, 1)?->setCoauthor($author);
+        $this->entityManager()->flush();
+        $this->login('ROLE_REVERT');
+        $hash = (string) $this->createReader()->createQuery(Author::class, ['type' => 'insert'])->execute()[0]->transactionId;
+
+        $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('it refers to an object that would be deleted, or would be deleted with it.', $page->filter('section li')->text());
+
+        $this->login('ROLE_REVERT', 'ROLE_1');
+        $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertStringStartsWith('Post #1 · Coauthor —', $page->filter('section li')->text());
+        $this->assertStringContainsString('/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Post/1', (string) $page->filter('section li a')->attr('href'));
+    }
+
+    public function testTheRevertIsNotFoundWhileAuditorIsDisabled(): void
+    {
+        $hash = $this->editPost('Edited');
+        $this->login('ROLE_REVERT');
+        $this->provider->getAuditor()->getConfiguration()->disable();
+
+        $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    private function createAndInitDoctrineProvider(): void
+    {
+        $this->provider = self::getContainer()->get(DoctrineProvider::class);
+    }
+
+    private function createReader(): Reader
+    {
+        return new Reader($this->provider);
+    }
+
+    private function entityManager(): EntityManagerInterface
+    {
+        return $this->provider->getAuditingServiceForEntity(Post::class)->getEntityManager();
+    }
+
+    private function editPost(string $title): string
+    {
+        $this->entityManager()->clear();
+        $post = $this->entityManager()->find(Post::class, 1);
+        \assert($post instanceof Post);
+        $post->setTitle($title);
+        $this->entityManager()->flush();
+
+        return (string) $this->latestEntryOfThePost()->transactionId;
+    }
+
+    private function latestEntryOfThePost(): Entry
+    {
+        return $this->createReader()->createQuery(Post::class)->execute()[0];
+    }
+
+    private function titleOfThePost(): ?string
+    {
+        $this->entityManager()->clear();
+
+        return $this->entityManager()->find(Post::class, 1)?->getTitle();
+    }
+
+    /**
+     * The users of tests/App/config/packages/security.yaml.
+     */
+    private function login(string ...$roles): void
+    {
+        $username = [] === $roles ? 'dark.vador' : (\in_array('ROLE_1', $roles, true) ? 'revert.role1' : 'revert.user');
+        $this->client->loginUser(new InMemoryUser($username, '$argon2id$v=19$m=65536,t=4,p=1$g1yZVCS0GJ32k2fFqBBtqw$359jLODXkhqVWtD/rf+CjiNz9r/kIvhJlenPBnW851Y', [] === $roles ? ['ROLE_USER'] : array_values($roles)));
+    }
+}

@@ -8,7 +8,9 @@ use DH\Auditor\Configuration;
 use DH\Auditor\History\BlameOrigin;
 use DH\Auditor\Model\TransactionType;
 use DH\Auditor\Provider\Doctrine\Configuration as DoctrineProviderConfiguration;
+use DH\Auditor\Revert\ConflictStrategy;
 use DH\AuditorBundle\Controller\ExportController;
+use DH\AuditorBundle\Controller\RevertController;
 use DH\AuditorBundle\Controller\ViewerController;
 use DH\AuditorBundle\Enum\EntitySort;
 use DH\AuditorBundle\Helper\UrlHelper;
@@ -42,7 +44,7 @@ final readonly class ViewerAccessListener
      * Query parameters read by the viewer and the export: the others are only counted.
      */
     private const array KNOWN_PARAMETERS = [
-        'after', 'anonymize', 'attached', 'blame_id', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
+        'after', 'anonymize', 'attached', 'blame_id', 'conflict', 'date_from', 'date_to', 'day', 'details', 'entity', 'field', 'format', 'from',
         'id', 'on', 'origin', 'page', 'sort', 'to', 'type', 'user', 'what', 'when', 'who',
     ];
 
@@ -59,7 +61,7 @@ final readonly class ViewerAccessListener
      * Routes of the viewer and of the export: the only names of ?routeName=… that are logged when the page is refused.
      */
     private const array ROUTES = [
-        'dh_auditor_compare_revisions', 'dh_auditor_export', 'dh_auditor_list_audits', 'dh_auditor_select_revisions',
+        'dh_auditor_compare_revisions', 'dh_auditor_export', 'dh_auditor_list_audits', RevertController::ROUTE, 'dh_auditor_select_revisions',
         'dh_auditor_show_entity_stream', 'dh_auditor_show_transaction_stream', 'dh_auditor_show_user_stream',
     ];
 
@@ -155,7 +157,7 @@ final readonly class ViewerAccessListener
         }
 
         if (\is_object($controller)) {
-            return $controller instanceof ViewerController || $controller instanceof ExportController;
+            return $controller instanceof ViewerController || $controller instanceof ExportController || $controller instanceof RevertController;
         }
 
         if (!\is_string($controller)) {
@@ -164,7 +166,7 @@ final readonly class ViewerAccessListener
 
         $class = explode('::', $controller, 2)[0];
 
-        return ViewerController::class === $class || ExportController::class === $class;
+        return \in_array($class, [ViewerController::class, ExportController::class, RevertController::class], true);
     }
 
     /**
@@ -192,6 +194,7 @@ final readonly class ViewerAccessListener
     {
         return match ($name) {
             'anonymize', 'attached' => \in_array($value, self::BOOLEANS, true),
+            'conflict' => ConflictStrategy::tryFrom($value) instanceof ConflictStrategy,
             'format' => \in_array($value, self::FORMATS, true),
             'type', 'what' => TransactionType::tryFrom($value) instanceof TransactionType,
             'origin' => BlameOrigin::tryFrom($value) instanceof BlameOrigin,

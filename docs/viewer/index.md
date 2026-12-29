@@ -39,6 +39,7 @@ The viewer registers these routes:
 | `dh_auditor_list_audits`             | `/audit`                           | List all audited entities           |
 | `dh_auditor_show_entity_stream`      | `/audit/{entity}/{id?}`            | Entity audit stream                 |
 | `dh_auditor_show_transaction_stream` | `/audit/transaction/{hash}`        | Transaction details                 |
+| `dh_auditor_revert_transaction`      | `/audit/transaction/{hash}/revert` | Revert of an action, when [`revert_role`](#️-reverting-an-action) is set |
 | `dh_auditor_show_user_stream`        | `/audit/user/{id}`                 | Activity timeline of one user       |
 | `dh_auditor_select_revisions`        | `/audit/{entity}/{id}/revisions`   | Pick two revisions of an object     |
 | `dh_auditor_compare_revisions`       | `/audit/{entity}/{id}/compare`     | Compare two revisions of an object  |
@@ -153,7 +154,7 @@ With the cache disabled, or with a `read_scope`, they are read on every page loa
 One action: its phrase, the list of what it did, then every entry it wrote (up to 200), with its table and id, raw
 fields and values, the transaction (and the date of its ULID), the blame and the raw diffs, which can be copied as
 JSON. Opened from the history of an object (`?root=App\Entity\Post:42`), it links to the previous and next
-actions of that history.
+actions of that history. The users allowed to [revert actions](#️-reverting-an-action) have a button for it.
 
 ### Actions of a User (`/audit/user/{id}`)
 
@@ -171,6 +172,41 @@ done on (*On Post “Why audit?”: …*), with filters on the entity (`on`), th
 From the history of an object, **Compare two states** lists its revisions: pick two of them to see the state of the
 object before and after the changes made between them, field by field. The page links to the previous and next
 revisions, so that the comparison can be moved along the history.
+
+## ↩️ Reverting an Action
+
+The page of an action can revert it: the objects it created are deleted, the ones it deleted are created again, the
+fields and the many-to-many links it changed are put back, all of it or nothing. This is off by default, because the
+viewer is otherwise read-only. Name the role that may do it:
+
+```yaml
+dh_auditor:
+    providers:
+        doctrine:
+            viewer:
+                enabled: true
+                revert_role: ROLE_AUDIT_REVERT
+```
+
+The **Revert…** button shows what would be written, and what prevents the revert (a field changed since, for instance);
+nothing is written until it is confirmed. When something was changed since the action, the user chooses to revert
+nothing, to leave that change as it is, or to overwrite it. If the data changes between the page and its confirmation, nothing is
+written and the new plan is shown.
+
+- The role is checked in addition to the access to the viewer, and the user must see **every** entry of the action: with
+  a part of it hidden by the `view` roles or by the [`read_scope`](../configuration/index.md#root_resolver-entity_label_resolver-read_scope), there is no button, and
+  the page answers `403`.
+- The user needs no right on the objects themselves in your application: the role gives them all the reverts of the
+  actions they see.
+- The revert is audited like any other change, under the user who confirmed it, in a `revert` [blame
+  context](../customization/blame-context.md) that names the action. It can be reverted as well.
+- The form is protected by a CSRF token: `framework.csrf_protection` must be enabled.
+
+What can be reverted, and the limits, are described in the documentation of the
+[Doctrine provider](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/revert).
+The [`audit:revert`](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/commands#-auditrevert)
+command does the same from a terminal, for one or several actions, or for everything a run of an [AI
+agent](../customization/blame-context.md#-ai-agents) changed. It checks no role.
 
 ## 📤 Export
 
@@ -497,7 +533,7 @@ The rule must match the path the viewer is imported at: with `prefix: /admin`, w
 
 ### Access Log
 
-The access log tells who read or exported the audit: one line per request of the viewer and of the export, at the
+The access log tells who read or exported the audit: one line per request of the viewer (its reverts included) and of the export, at the
 `info` level, in the `auditor` channel with MonologBundle. It is off by default:
 
 ```yaml
@@ -521,7 +557,7 @@ The context holds:
   EasyAdmin runs it for another URL (`/admin?routeName=dh_auditor_export`);
 - `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
   replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
-  `origin`, `when`, `sort` and `page` when the value is one they accept, `entity` when it names an audited entity. A
+  `origin`, `when`, `sort`, `conflict` and `page` when the value is one they accept, `entity` when it names an audited entity. A
   searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
 - `unknown_params`: the number of the other parameters, whose names are not logged either;
 - `status`: the status code of the response. A request denied by an `access_control` rule or by the `view` roles is
