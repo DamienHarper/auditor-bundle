@@ -37,7 +37,15 @@ This section contains upgrade guides for major versions.
 - **Reverts**: the `audit:revert` command puts back what an action changed. The viewer does it too once
   [`viewer.revert_role`](../viewer/index.md#-reverting-an-action) is set; it stays read-only otherwise. An override of
   `Audit/transaction_stream.html.twig` needs the button (`canRevert`).
-- **Templates**: the author of such an action is told as "Agent “support” (for alice)". `item|dh_auditor_author` returns
+- **Direct queries**: [`direct_queries`](../configuration/index.md#direct_queries-direct_queries_max_rows-direct_queries_unsupported)
+  reports (`warn`) or audits (`audit`) the `UPDATE`, `DELETE` and `INSERT` statements run outside of a flush. Off by
+  default. The entries it writes carry an `SQL` badge in the viewer: an override of `History/_macros.html.twig`
+  needs its `direct` macro, and one of `Audit/compare.html.twig` can call it (`history.direct()`).
+- **Collections with `orphanRemoval`**: when such a collection of an audited entity is replaced by another one, the
+  elements that Doctrine deletes now get their `remove` entries, which were missing. It costs one `SELECT` per collection
+  replaced (see the
+  [provider](https://github.com/DamienHarper/auditor-doctrine-provider/blob/main/docs/providers/doctrine/direct-queries.md#-collections-replaced-with-orphanremoval)).
+- **Templates**: the author of an agent's action is told as "Agent “support” (for alice)". `item|dh_auditor_author` returns
   that text, and `item|dh_auditor_user` the name of the user alone: use the latter in an overridden
   `Audit/user_stream.html.twig`.
 - **EasyAdmin**: with EasyAdmin 5.12 or later, `HistoryField` shows the actions in the Timeline component of EasyAdmin
