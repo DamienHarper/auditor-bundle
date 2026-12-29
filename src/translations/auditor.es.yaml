@@ -199,7 +199,7 @@ audit:
       missing_value: 'un valor no está en la auditoría.'
       reference_missing: 'se refiere a un objeto que ya no existe.'
       referenced: 'se refiere a un objeto que se eliminaría, o se eliminaría con él.'
-      not_audited: 'el objeto ya no se audita.'
+      not_audited: 'está vinculado a un objeto que no se audita.'
       rejected: 'la base de datos o la aplicación ha rechazado el cambio.'
       unsupported: 'este cambio no se puede revertir.'
   user:

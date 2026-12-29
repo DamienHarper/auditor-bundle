@@ -234,6 +234,10 @@ final class RevertControllerTest extends WebTestCase
         $refused = static fn (string $class): Obstacle => new Obstacle(ObstacleKind::Rejected, new Reference($class, '1'), $class.'#1: refused.');
         $this->assertSame([null, Author::class.'#1: refused.'], array_column($reverts->obstacles([$refused(Post::class), $refused(Author::class)], $this->createReader()), 'reason'));
 
+        // the kind alone does not tell which object is not audited
+        $notAudited = new Obstacle(ObstacleKind::NotAudited, new Reference(Author::class, '1'), 'Note#1, linked to it, is not audited.');
+        $this->assertSame(['Note#1, linked to it, is not audited.'], array_column($reverts->obstacles([$notAudited], $this->createReader()), 'reason'));
+
         $this->login('ROLE_REVERT', 'ROLE_1');
         $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
         $this->assertStringStartsWith('Post #1 · Coauthor —', $page->filter('section li')->text());

@@ -559,15 +559,16 @@ dh_auditor:
 `access_log` must be a boolean (an environment variable is refused).
 
 ```
-Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
+Audit viewer request: dh_auditor_export {"route":"dh_auditor_export","method":"GET","route_params":[],"query":{"format":"csv","entity":"App-Entity-User","from":"***"},"unknown_params":0,"status":200,"user":"admin@example.com","impersonator":null,"ip":"192.168.1.42"}
 ```
 
 The context holds:
 
 - `route` and `route_params`: the page (the entity, the object id, the transaction or the user it shows), also when
   EasyAdmin runs it for another URL (`/admin?routeName=dh_auditor_export`);
+- `method`: `POST` for a revert, `GET` for its plan and for the other pages;
 - `query`: the parameters of the query string that the viewer and the export read, with the values of the filters
-  replaced with `***`. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
+  replaced with `***`, and the `conflict` strategy that the form of a revert sends. Only values from a closed set are kept: `format`, `anonymize`, `attached`, `what`, `type`,
   `origin`, `when`, `sort`, `conflict` and `page` when the value is one they accept, `entity` when it names an audited entity. A
   searched value, or a value that `#[Mask]` keeps out of the audit, never reaches the log;
 - `unknown_params`: the number of the other parameters, whose names are not logged either;

@@ -199,7 +199,7 @@ audit:
       missing_value: 'a value is not in the audit.'
       reference_missing: 'it refers to an object that does not exist any more.'
       referenced: 'it refers to an object that would be deleted, or would be deleted with it.'
-      not_audited: 'the object is not audited any more.'
+      not_audited: 'it is linked to an object that is not audited.'
       rejected: 'the database or the application refused the change.'
       unsupported: 'this change cannot be reverted.'
   user:

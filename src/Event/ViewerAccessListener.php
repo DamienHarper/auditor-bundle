@@ -30,7 +30,7 @@ use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
  * The request is marked as soon as it is routed, before the firewall: a request denied by an access_control rule is
  * logged, as one denied by the view roles of the controller, with its status code. Nothing is logged while auditor
  * is disabled. The client IP comes from the security provider of the auditor configuration, like the IP of the audit
- * entries. Of the query string, only the names the viewer and the export read are logged, and only the values that
+ * entries. Of the parameters, only the names the viewer and the export read are logged, and only the values that
  * belong to a closed set (formats, enumerations, page numbers, audited entities): a filter value never reaches the log.
  */
 final readonly class ViewerAccessListener
@@ -105,6 +105,7 @@ final readonly class ViewerAccessListener
 
         $this->logger->info('Audit viewer request: {route}', [
             'route' => $route,
+            'method' => $request->getMethod(),
             'route_params' => $routeParameters,
             'query' => $query,
             'unknown_params' => $unknown,
@@ -176,7 +177,9 @@ final readonly class ViewerAccessListener
     {
         $query = [];
         $unknown = 0;
-        foreach ($request->query->all() as $name => $value) {
+        // the form of a revert sends its strategy in the body, with a token and a fingerprint that are not logged
+        $body = array_intersect_key($request->request->all(), ['conflict' => true]);
+        foreach ([...$request->query->all(), ...$body] as $name => $value) {
             $name = (string) $name;
             if (!\in_array($name, self::KNOWN_PARAMETERS, true)) {
                 ++$unknown;

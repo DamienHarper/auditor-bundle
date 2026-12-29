@@ -57,6 +57,7 @@ final class ViewerAccessListenerTest extends TestCase
         $this->assertSame('Audit viewer request: {route}', $message);
         $this->assertSame([
             'route' => 'dh_auditor_show_entity_stream',
+            'method' => 'GET',
             'route_params' => ['entity' => 'App-Entity-Post', 'id' => '1'],
             'query' => ['what' => 'update'],
             'unknown_params' => 0,
@@ -65,6 +66,20 @@ final class ViewerAccessListenerTest extends TestCase
             'impersonator' => null,
             'ip' => '192.168.1.42',
         ], $context);
+    }
+
+    /**
+     * The form sends the strategy in its body: neither its token nor the fingerprint of the plan are logged.
+     */
+    public function testARevertIsToldFromItsPlan(): void
+    {
+        $request = Request::create('/audit/transaction/01/revert?q=1', 'POST', ['conflict' => 'overwrite', '_token' => 'secret', 'plan' => 'fingerprint']);
+        $request->attributes->set('_controller', RevertController::class.'::revertAction');
+
+        $this->handle($this->listener(null), $request);
+
+        $context = $this->records[0][2];
+        $this->assertSame(['POST', ['conflict' => 'overwrite'], 1], [$context['method'], $context['query'], $context['unknown_params']]);
     }
 
     public function testADeniedExportWithoutUserIsLogged(): void

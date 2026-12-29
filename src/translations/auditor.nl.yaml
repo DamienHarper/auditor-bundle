@@ -199,7 +199,7 @@ audit:
       missing_value: 'een waarde staat niet in de audit.'
       reference_missing: 'het verwijst naar een object dat niet meer bestaat.'
       referenced: 'het verwijst naar een object dat verwijderd zou worden, of zou ermee verwijderd worden.'
-      not_audited: 'het object wordt niet meer geaudit.'
+      not_audited: 'het is gekoppeld aan een object dat niet wordt geaudit.'
       rejected: 'de database of de applicatie heeft de wijziging geweigerd.'
       unsupported: 'deze wijziging kan niet worden teruggedraaid.'
   user:

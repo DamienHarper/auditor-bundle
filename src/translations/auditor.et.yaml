@@ -199,7 +199,7 @@ audit:
       missing_value: 'üht väärtust auditis ei ole.'
       reference_missing: 'see viitab objektile, mida enam ei ole.'
       referenced: 'see viitab objektile, mis kustutataks, või kustutataks koos sellega.'
-      not_audited: 'objekti enam ei auditeerita.'
+      not_audited: 'see on seotud objektiga, mida ei auditeerita.'
       rejected: 'andmebaas või rakendus keeldus muudatusest.'
       unsupported: 'seda muudatust ei saa tagasi võtta.'
   user:

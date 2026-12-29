@@ -35,7 +35,7 @@ final readonly class ActionReverts
     /**
      * Obstacles whose message says more than their kind: a reason given by the database, the application or Doctrine.
      */
-    private const array EXPLAINED = [ObstacleKind::Rejected, ObstacleKind::Unsupported];
+    private const array EXPLAINED = [ObstacleKind::Rejected, ObstacleKind::Unsupported, ObstacleKind::NotAudited];
 
     public function __construct(
         private DoctrineProvider $provider,
