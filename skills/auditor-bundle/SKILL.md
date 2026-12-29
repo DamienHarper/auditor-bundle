@@ -81,6 +81,9 @@ dh_auditor:
             batch_size: 0                           # > 0: multi-row INSERTs (LifecycleEvent payload then has no "id")
             compression: false                      # MariaDB only: JSON COMPRESSED diffs/extra_data
             skip_disabled_entities: false           # no audit table for entities disabled by configuration
+            direct_queries: ignore                  # UPDATE/DELETE outside of a flush (DQL, SQL): 'warn' logs (after, if rows changed), 'audit' audits ("direct": true, SQL badge); per entity too: entities.<FQCN>.direct_queries or #[Auditable(directQueries:)]
+            direct_queries_max_rows: 1000           # with 'audit': more rows changed = cannot be audited
+            direct_queries_unsupported: throw       # with 'audit': 'throw' (UnauditableQueryException) or 'log' (runs unaudited)
             integrity:                              # or just `integrity: true`; hash chain of the audit tables, off by default
                 enabled: false
                 signing_key: ~                      # base64 Ed25519 secret key of the checkpoints (audit:integrity:keygen), e.g. '%env(AUDIT_SIGNING_KEY)%'

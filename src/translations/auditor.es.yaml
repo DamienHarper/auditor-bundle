@@ -147,6 +147,8 @@ audit:
       messenger: 'Un manejador de mensajes de Messenger'
       agent: 'Una herramienta llamada por un agente de IA, para el usuario de la acción'
       system: 'Ni cortafuegos, ni comando, ni mensaje: un script, una tarea programada, una petición fuera de todo cortafuegos…'
+    direct: 'SQL'
+    direct_help: 'Modificado por una sentencia UPDATE o DELETE ejecutada fuera del ORM (DQL o SQL), registrada por la opción direct_queries'
   action:
     title: 'Acción del %date%'
     previous: '‹ Acción anterior'

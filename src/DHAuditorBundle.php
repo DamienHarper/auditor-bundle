@@ -934,6 +934,10 @@ class DHAuditorBundle extends AbstractBundle
 
                     $this->validateColumnsConfig($entity, $options);
                     $this->validateRootsConfig($entity, $options);
+                    if (!\in_array($options['direct_queries'] ?? null, [null, DoctrineProviderConfiguration::DIRECT_QUERIES_IGNORE, DoctrineProviderConfiguration::DIRECT_QUERIES_WARN, DoctrineProviderConfiguration::DIRECT_QUERIES_AUDIT], true)) {
+                        throw new \InvalidArgumentException(\sprintf('The "direct_queries" option of entity "%s" must be "ignore", "warn", "audit" or null.', $entity));
+                    }
+
                     $doctrine['entities'][$entity] = $this->normalizeRetentionConfig($entity, $options);
                 }
             }

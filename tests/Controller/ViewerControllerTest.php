@@ -1739,6 +1739,29 @@ final class ViewerControllerTest extends WebTestCase
         }
     }
 
+    public function testTheEntriesOfADirectQueryCarryABadge(): void
+    {
+        [$postId, $revisions] = $this->createPostHistory();
+        $table = $this->createReader()->getEntityAuditTableName(Post::class);
+        $connection = $this->provider->getStorageServiceForEntity(Post::class)->getEntityManager()->getConnection();
+        $diffs = json_decode((string) $connection->fetchOne('SELECT diffs FROM '.$table.' WHERE id = ?', [$revisions[2]]), true, flags: JSON_THROW_ON_ERROR);
+        $connection->update($table, ['diffs' => json_encode(['direct' => true] + $diffs, JSON_THROW_ON_ERROR)], ['id' => $revisions[2]]);
+        $this->login();
+
+        $crawler = $this->client->request('GET', \sprintf('%s/%d', self::POST_URL, $postId));
+
+        $this->assertResponseIsSuccessful();
+        $badges = $crawler->filter('[data-dh-auditor-direct]');
+        $this->assertCount(1, $badges, 'Only the action of the direct query has the badge.');
+        $this->assertSame('SQL', $badges->text());
+        $this->assertStringContainsString('outside of the ORM', (string) $badges->attr('title'));
+
+        $crawler = $this->client->request('GET', \sprintf('%s/%d/compare?from=%d&to=%d', self::POST_URL, $postId, $revisions[1], $revisions[2]));
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('[data-dh-auditor-direct]'), 'The compared revision of the direct query has it.');
+    }
+
     public function testCompareRevisionsStaysExactWhenOlderEntriesWerePurged(): void
     {
         [$postId, $revisions] = $this->createPostHistory();

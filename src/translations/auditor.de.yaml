@@ -147,6 +147,8 @@ audit:
       messenger: 'Ein Messenger-Nachrichtenhandler'
       agent: 'Ein von einem KI-Agenten aufgerufenes Werkzeug, für den Benutzer der Aktion'
       system: 'Weder Firewall noch Befehl noch Nachricht: ein Skript, ein geplanter Job, eine Anfrage außerhalb jeder Firewall…'
+    direct: 'SQL'
+    direct_help: 'Durch eine UPDATE- oder DELETE-Anweisung außerhalb des ORM geändert (DQL oder SQL), erfasst durch die Option direct_queries'
   action:
     title: 'Aktion vom %date%'
     previous: '‹ Vorherige Aktion'
