@@ -90,7 +90,7 @@ flowchart TB
 
 | Version | Status                      | Requirements                                                         |
 |:--------|:----------------------------|:---------------------------------------------------------------------|
-| 8.x     | Active development 🚀       | PHP >= 8.4, Symfony >= 8.1, Doctrine DBAL >= 4.6, Doctrine ORM >= 3.7|
+| 8.x     | Active development 🚀       | PHP >= 8.4, Symfony 7.4 or >= 8.1, Doctrine DBAL >= 4.6, Doctrine ORM >= 3.7 |
 | 7.x     | Bug and security fixes      | PHP >= 8.4, Symfony >= 8.1, Doctrine DBAL >= 4.3, Doctrine ORM >= 3.2|
 | 6.x     | End of Life                 | PHP >= 8.2, Symfony >= 5.4                                           |
 

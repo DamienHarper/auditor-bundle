@@ -12,6 +12,7 @@ This section contains upgrade guides for major versions.
 
 - ⬆️ [Upgrading to 8.0](v8.md) - From 7.x to 8.0
 - ⬆️ [Upgrading to 7.0](v7.md) - From 6.x to 7.0
+- ⬆️ [From 6.x on Symfony 7.4 (LTS)](symfony-7-4.md) - From 6.x directly to 8.5 or later, without Symfony 8
 - ⬆️ Upgrading to 8.5 - From 8.4 to 8.5, below
 - ⬆️ Upgrading to 8.4 - From 8.3 to 8.4, below
 - ⬆️ Upgrading to 8.3 - From 8.2 to 8.3, below
@@ -22,6 +23,11 @@ This section contains upgrade guides for major versions.
 8.5 needs `damienharper/auditor` 5.4 and `damienharper/auditor-doctrine-provider` 2.4. No schema change. Run
 `assets:install`: `app.css` changed.
 
+- **Symfony 7.4 (LTS)** is supported. An application on 6.x can [upgrade
+  directly](symfony-7-4.md).
+- `audit:schema:migrate` refuses to start while an entity still has the attributes of a previous version, which PHP
+  ignores, and lists the legacy audit tables that belong to no audited entity. `audit:schema:update` warns about the
+  attributes.
 - **AI agents**: with `symfony/ai-agent`, the changes made by the tools of an agent are written in an `agent` blame
   context (see [AI agents](../customization/blame-context.md#-ai-agents)); the blamed user does not change. Their origin
   is `BlameOrigin::Agent`, no longer the web request: a `match` on the origin needs that case, or a `default` arm.
@@ -106,7 +112,7 @@ No schema change. Run `assets:install`: `app.css` changed.
 
 ```bash
 # Update dependencies
-composer update damienharper/auditor damienharper/auditor-bundle
+composer update damienharper/auditor damienharper/auditor-doctrine-provider damienharper/auditor-bundle
 
 # Clear cache
 bin/console cache:clear

@@ -24,11 +24,14 @@ volumes:
   composer_root:
   vendor_php8.6_sf8.2:
   vendor_php8.6_sf8.1:
+  vendor_php8.6_sf7.4:
   vendor_php8.6_sf8.0:
   vendor_php8.5_sf8.2:
   vendor_php8.5_sf8.1:
+  vendor_php8.5_sf7.4:
   vendor_php8.4_sf8.2:
   vendor_php8.4_sf8.1:
+  vendor_php8.4_sf7.4:
   vendor_php8.5_sf8.0:
   vendor_php8.4_sf8.0:
   phpcsfixer_php8.6:

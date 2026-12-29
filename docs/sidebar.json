@@ -132,6 +132,11 @@
         "type": "doc",
         "id": "upgrade/v7",
         "label": "To 7.0"
+      },
+      {
+        "type": "doc",
+        "id": "upgrade/symfony-7-4",
+        "label": "From 6.x on Symfony 7.4"
       }
     ]
   },
