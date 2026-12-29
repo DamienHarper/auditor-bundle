@@ -256,6 +256,12 @@ final class RevertControllerTest extends WebTestCase
 
         $this->assertSame(['Post #1', 'title', 'Post#1: refused.'], [(string) $rows[0]['object'], $rows[0]['field'], $rows[0]['reason']]);
         $this->assertSame([null, null, null], [$rows[1]['object'], $rows[1]['field'], $rows[1]['reason']]);
+
+        // nor is the reason that names no object
+        $refused = new Obstacle(ObstacleKind::Rejected, null, 'The database refused the changes.');
+        $this->assertSame([['kind' => 'rejected', 'object' => null, 'field' => null, 'reason' => null]], $reverts->obstacles([$refused], $this->createReader()));
+        $this->provider->getConfiguration()->setReadScope(null);
+        $this->assertSame([$refused->message], array_column($reverts->obstacles([$refused], $this->createReader()), 'reason'));
     }
 
     /**

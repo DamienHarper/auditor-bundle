@@ -133,6 +133,11 @@ final readonly class ActionReverts
         $readable = $reader->getReadableEntities();
 
         return array_map(function (Obstacle $obstacle) use ($readable, $reader): array {
+            if (!$obstacle->object instanceof Reference) {
+                // the whole action, which the reader sees; what the message holds may be out of the read scope
+                return ['kind' => $obstacle->kind->value, 'object' => null, 'field' => null, 'reason' => $this->hasReadScope() ? null : $obstacle->message];
+            }
+
             $isReadable = \in_array($obstacle->object->class, $readable, true) && $this->isInScope($obstacle->object, $reader);
 
             return [
@@ -150,10 +155,7 @@ final readonly class ActionReverts
      */
     private function isInScope(Reference $object, Reader $reader): bool
     {
-        $configuration = $this->provider->getConfiguration();
-        \assert($configuration instanceof Configuration);
-
-        return null === $configuration->getReadScope()
+        return !$this->hasReadScope()
             || [] !== $reader->createQuery($object->class, ['object_id' => $object->id, 'page_size' => 1])->execute();
     }
 
@@ -162,11 +164,16 @@ final readonly class ActionReverts
      */
     private function hidesHistory(Reference $object, Reader $reader): bool
     {
+        return $this->hasReadScope()
+            && $reader->createQuery($object->class, ['object_id' => $object->id])->count() < RevertStore::query($this->provider, $object->class)->addFilter(new SimpleFilter(Query::OBJECT_ID, $object->id))->count();
+    }
+
+    private function hasReadScope(): bool
+    {
         $configuration = $this->provider->getConfiguration();
         \assert($configuration instanceof Configuration);
 
-        return null !== $configuration->getReadScope()
-            && $reader->createQuery($object->class, ['object_id' => $object->id])->count() < RevertStore::query($this->provider, $object->class)->addFilter(new SimpleFilter(Query::OBJECT_ID, $object->id))->count();
+        return null !== $configuration->getReadScope();
     }
 
     private static function key(Entry $entry): string
