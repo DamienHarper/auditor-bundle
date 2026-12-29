@@ -9,15 +9,21 @@ use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Filter\SimpleFilter;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Query;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
+use DH\Auditor\Revert\Obstacle;
+use DH\Auditor\Revert\ObstacleKind;
+use DH\Auditor\Revert\Reference;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Author;
 use DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\Post;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\ReaderTrait;
 use DH\Auditor\Tests\Provider\Doctrine\Traits\Schema\BlogSchemaSetupTrait;
+use DH\AuditorBundle\History\HistoryPhraser;
+use DH\AuditorBundle\Viewer\ActionReverts;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Small;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
@@ -222,6 +228,11 @@ final class RevertControllerTest extends WebTestCase
         $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');
         $this->assertResponseIsSuccessful();
         $this->assertSame('it refers to an object that would be deleted, or would be deleted with it.', $page->filter('section li')->text());
+
+        // nor in the reason that comes from the database or from Doctrine
+        $reverts = new ActionReverts($this->provider, self::createStub(AuthorizationCheckerInterface::class), self::getContainer()->get(HistoryPhraser::class), 'ROLE_REVERT');
+        $refused = static fn (string $class): Obstacle => new Obstacle(ObstacleKind::Rejected, new Reference($class, '1'), $class.'#1: refused.');
+        $this->assertSame([null, Author::class.'#1: refused.'], array_column($reverts->obstacles([$refused(Post::class), $refused(Author::class)], $this->createReader()), 'reason'));
 
         $this->login('ROLE_REVERT', 'ROLE_1');
         $page = $this->client->request('GET', '/audit/transaction/'.$hash.'/revert');

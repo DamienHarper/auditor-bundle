@@ -81,18 +81,16 @@ final readonly class RevertController
         }
 
         try {
-            $plan = $this->reverts->plan($hash, $strategy);
             if (!$isConfirmed) {
-                return $this->page($reader, $hash, $strategy, $plan);
+                return $this->page($reader, $hash, $strategy, $this->reverts->plan($hash, $strategy));
             }
 
-            if ($plan->isExecutable() && hash_equals($this->reverts->fingerprint($plan), $parameters->getString('plan'))) {
-                $this->reverts->revert($hash, $strategy);
-
+            $plan = $this->reverts->revert($hash, $strategy, $parameters->getString('plan'));
+            if (!$plan->isEmpty()) {
                 return $this->success($request, $hash);
             }
         } catch (RevertException $revertException) {
-            // refused by the database, or changed between the two readings
+            // an obstacle, or another plan than the one that was shown
             $plan = $revertException->plan;
         } catch (InvalidArgumentException $invalidArgumentException) {
             return $this->page($reader, $hash, $strategy, null, $invalidArgumentException->getMessage());
@@ -131,7 +129,7 @@ final readonly class RevertController
             'obstacles' => $plan instanceof RevertPlan ? $this->reverts->obstacles($plan->obstacles, $reader) : [],
             'overwritten' => $this->reverts->obstacles($overwritten, $reader),
             'notices' => $this->reverts->obstacles($notices, $reader),
-            'fingerprint' => $plan instanceof RevertPlan && $plan->isExecutable() ? $this->reverts->fingerprint($plan) : null,
+            'fingerprint' => $plan instanceof RevertPlan && $plan->isExecutable() ? $plan->fingerprint() : null,
             'token' => $this->csrfTokenManager->getToken(self::ID)->getValue(),
             'error' => $error,
             'isChanged' => $isChanged,

@@ -73,17 +73,12 @@ final readonly class ActionReverts
         return $this->reverter()->plan($transactionId, $strategy);
     }
 
-    public function revert(string $transactionId, ConflictStrategy $strategy): RevertPlan
-    {
-        return $this->reverter()->revert($transactionId, $strategy);
-    }
-
     /**
-     * Tells the plan that the user confirms from another one, computed since.
+     * @param string $fingerprint the one of the plan that the user confirms: another one is refused
      */
-    public function fingerprint(RevertPlan $plan): string
+    public function revert(string $transactionId, ConflictStrategy $strategy, string $fingerprint): RevertPlan
     {
-        return hash('sha256', serialize($plan));
+        return $this->reverter()->revert($transactionId, $strategy, $fingerprint);
     }
 
     /**
@@ -129,7 +124,8 @@ final readonly class ActionReverts
                 'kind' => $obstacle->kind->value,
                 'object' => $isReadable ? $this->object($obstacle->object) : null,
                 'field' => $isReadable ? $obstacle->field : null,
-                'reason' => \in_array($obstacle->kind, self::EXPLAINED, true) ? $obstacle->message : null,
+                // the message names the object
+                'reason' => $isReadable && \in_array($obstacle->kind, self::EXPLAINED, true) ? $obstacle->message : null,
             ];
         }, $obstacles);
     }
