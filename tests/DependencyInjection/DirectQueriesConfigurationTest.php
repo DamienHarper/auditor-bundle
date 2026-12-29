@@ -74,7 +74,7 @@ final class DirectQueriesConfigurationTest extends KernelTestCase
     /**
      * The statement builds the provider, which reads the options of the entities and stops the watching.
      */
-    public function testIgnoreStopsTheWatching(): void
+    public function testIgnoreAuditsNothing(): void
     {
         $this->setUpSchemas('ignore');
 
@@ -84,7 +84,7 @@ final class DirectQueriesConfigurationTest extends KernelTestCase
 
         $driver = $this->doctrineProvider()->getDoctrineSubscriber()->getWrappedDriver($connection->getDriver());
         $this->assertInstanceOf(AuditorDriver::class, $driver);
-        $this->assertFalse($driver->watchesDirectQueries(), 'Nothing more is looked at.');
+        $this->assertSame($this->doctrineProvider()->getDirectQueryAuditor(), $driver->getDirectQueryAuditor(), 'The provider was built at the first statement that may write.');
         $this->assertCount(0, $this->createReader($this->doctrineProvider())->createQuery(Tag::class)->execute());
     }
 
