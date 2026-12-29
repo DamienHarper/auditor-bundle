@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPublicMethodParameterRector;
+use Rector\Symfony\Symfony80\Rector\Class_\RemoveEraseCredentialsRector;
 
 return RectorConfig::configure()
     ->withPaths([__DIR__.'/src', __DIR__.'/tests'])
@@ -14,6 +15,10 @@ return RectorConfig::configure()
             __DIR__.'/src/Retention/PruneAuditLogsHandler.php',
             __DIR__.'/src/Integrity/SealAuditLogsHandler.php',
             __DIR__.'/src/Integrity/VerifyAuditLogsHandler.php',
+        ],
+        // UserInterface declares the method up to Symfony 7.4.
+        RemoveEraseCredentialsRector::class => [
+            __DIR__.'/tests/User/UserProviderTest.php',
         ],
     ])
     ->withPhpSets(php84: true)

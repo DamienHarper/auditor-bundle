@@ -52,7 +52,7 @@ make tests args='--filter=ViewerControllerTest'
 | Option | Values                                |
 |--------|---------------------------------------|
 | `php`  | `8.4`, `8.5`, `8.6`                   |
-| `sf`   | `8.1`, `8.2`                          |
+| `sf`   | `7.4`, `8.1`, `8.2`                   |
 
 > **Note:** Not all combinations are valid. Run `make help` to see allowed combinations.
 
@@ -61,6 +61,7 @@ make tests args='--filter=ViewerControllerTest'
 Before submitting a PR, test against multiple PHP/Symfony combinations:
 
 ```bash
+make tests php=8.4 sf=7.4
 make tests php=8.4 sf=8.1
 make tests php=8.5 sf=8.1
 make tests php=8.6 sf=8.2
