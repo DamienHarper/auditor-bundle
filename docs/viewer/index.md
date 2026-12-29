@@ -209,6 +209,8 @@ written and the new plan is shown.
 - **The role** gives all the reverts of the actions the user sees: there is no right per entity, and no second person to
   approve.
 - **Some reasons are in English**, whatever the language of the viewer: the ones given by the database or by a listener.
+- **An object that the user may not see is not named** in what prevents the revert, nor with a `read_scope` when it lets
+  them read none of its entries: they are only told that there is one.
 - **What happened outside of the database is not undone**, and the page does not tell it (an e-mail, a payment).
 
 What can be reverted, and the limits, are described in the documentation of the

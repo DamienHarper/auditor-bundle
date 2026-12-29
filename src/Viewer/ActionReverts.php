@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DH\AuditorBundle\Viewer;
 
 use DH\Auditor\Model\Entry;
+use DH\Auditor\Provider\Doctrine\Configuration;
 use DH\Auditor\Provider\Doctrine\DoctrineProvider;
 use DH\Auditor\Provider\Doctrine\Persistence\Reader\Reader;
 use DH\Auditor\Provider\Doctrine\Persistence\Revert\Reverter;
@@ -117,8 +118,8 @@ final readonly class ActionReverts
     {
         $readable = $reader->getReadableEntities();
 
-        return array_map(function (Obstacle $obstacle) use ($readable): array {
-            $isReadable = \in_array($obstacle->object->class, $readable, true);
+        return array_map(function (Obstacle $obstacle) use ($readable, $reader): array {
+            $isReadable = \in_array($obstacle->object->class, $readable, true) && $this->isInScope($obstacle->object, $reader);
 
             return [
                 'kind' => $obstacle->kind->value,
@@ -128,6 +129,18 @@ final readonly class ActionReverts
                 'reason' => $isReadable && \in_array($obstacle->kind, self::EXPLAINED, true) ? $obstacle->message : null,
             ];
         }, $obstacles);
+    }
+
+    /**
+     * Whether the read scope, when there is one, lets the reader see at least one entry of the object.
+     */
+    private function isInScope(Reference $object, Reader $reader): bool
+    {
+        $configuration = $this->provider->getConfiguration();
+        \assert($configuration instanceof Configuration);
+
+        return null === $configuration->getReadScope()
+            || [] !== $reader->createQuery($object->class, ['object_id' => $object->id, 'page_size' => 1])->execute();
     }
 
     private static function key(Entry $entry): string

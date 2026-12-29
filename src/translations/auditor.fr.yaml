@@ -192,7 +192,7 @@ audit:
       conflict: 'modifié depuis cette action.'
       object_missing: 'l’objet n’existe plus.'
       masked_value: 'son ancienne valeur est masquée dans l’audit.'
-      unreadable_value: 'son ancienne valeur n’est pas dans l’audit.'
+      unreadable_value: 'son ancienne valeur ne peut pas être lue dans l’audit.'
       unknown_field: 'le champ n’existe plus.'
       unknown_state: 'l’audit ne dit pas son ancien état.'
       altered: 'son entrée d’audit a été modifiée, ou expurgée, depuis son écriture.'

@@ -192,7 +192,7 @@ audit:
       conflict: 'gewijzigd sinds deze actie.'
       object_missing: 'het object bestaat niet meer.'
       masked_value: 'de vroegere waarde is gemaskeerd in de audit.'
-      unreadable_value: 'de vroegere waarde staat niet in de audit.'
+      unreadable_value: 'de vroegere waarde kan niet uit de audit worden gelezen.'
       unknown_field: 'het veld bestaat niet meer.'
       unknown_state: 'de audit vermeldt de vroegere toestand niet.'
       altered: 'het auditrecord is sinds het schrijven gewijzigd of geschoond.'

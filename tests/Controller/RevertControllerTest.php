@@ -240,6 +240,18 @@ final class RevertControllerTest extends WebTestCase
         $this->assertStringContainsString('/audit/DH-Auditor-Tests-Provider-Doctrine-Fixtures-Entity-Standard-Blog-Post/1', (string) $page->filter('section li a')->attr('href'));
     }
 
+    public function testAnObjectThatTheReadScopeHidesIsNotNamed(): void
+    {
+        $reverts = new ActionReverts($this->provider, self::createStub(AuthorizationCheckerInterface::class), self::getContainer()->get(HistoryPhraser::class), 'ROLE_REVERT');
+        $obstacle = static fn (string $id): Obstacle => new Obstacle(ObstacleKind::Rejected, new Reference(Post::class, $id), 'Post#'.$id.': refused.', 'title');
+        $this->provider->getConfiguration()->setReadScope(static fn (Query $query): Query => $query->addFilter(new SimpleFilter(Query::OBJECT_ID, '1')));
+
+        $rows = $reverts->obstacles([$obstacle('1'), $obstacle('2')], $this->createReader());
+
+        $this->assertSame(['Post #1', 'title', 'Post#1: refused.'], [(string) $rows[0]['object'], $rows[0]['field'], $rows[0]['reason']]);
+        $this->assertSame([null, null, null], [$rows[1]['object'], $rows[1]['field'], $rows[1]['reason']]);
+    }
+
     public function testTheRevertIsNotFoundWhileAuditorIsDisabled(): void
     {
         $hash = $this->editPost('Edited');
@@ -269,7 +281,7 @@ final class RevertControllerTest extends WebTestCase
     {
         $this->entityManager()->clear();
         $post = $this->entityManager()->find(Post::class, 1);
-        \assert($post instanceof Post);
+        $this->assertInstanceOf(Post::class, $post);
         $post->setTitle($title);
         $this->entityManager()->flush();
 
