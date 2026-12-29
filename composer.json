@@ -72,6 +72,7 @@
     "symfony/ux-twig-component": "^3.8",
     "symfony/validator": "^7.4 || ^8.1",
     "symfony/var-dumper": "^7.4 || ^8.1",
+    "symfony/web-profiler-bundle": "^7.4 || ^8.1",
     "symfonycasts/tailwind-bundle": "^1.0"
   },
   "scripts": {

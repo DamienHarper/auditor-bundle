@@ -346,6 +346,7 @@ bin/console audit:schema:update --force       # needed with separate storage dat
 |---|---|
 | `audit:schema:update` | Create/update audit tables (`--dump-sql`, `--force`); refuses legacy v1 tables |
 | `audit:schema:migrate` | Convert 7.x (schema v1) audit tables to v2 (`--dump-sql`, `--force`, `--convert-all`) |
+| `audit:doctor` | Tell why changes are not audited, whole setup or one entity (`entity` argument: FQCN or unique short name), read only; exits 1 on an error or when the given entity is not audited. Run it first when an entry is missing |
 | `audit:clean` | Delete old entries (`keep` argument, ISO 8601 interval, default `P12M`; entity `max_age` policies win; `--dry-run`, `--include`, `--exclude`, `--date`, `--no-confirm`) |
 | `audit:export` | Export entries (`entity` argument, `--format`, `--id`, `--from`, `--to`, `--blame-id`, `--anonymize`, `--output`) |
 | `audit:snapshot` | Write a snapshot `insert` entry for existing rows when auditing is added to a populated database (`entities` argument or `--all`, `--batch-size`, `--dry-run`; skips entities that already have a history unless `--force`) |
