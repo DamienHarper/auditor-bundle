@@ -8,7 +8,9 @@
         <span class="dh:font-semibold">{{ row.item|dh_auditor_author }}</span>
     {%- endif %}
 {%- endif %}
-{% if row.context %}<span>{{ row.context|dh_auditor_phrase }}{{ 'audit.history.context_separator'|trans(domain='auditor') }}</span>{% endif %}
+{% if row.context %}
+    <span>{{ row.context|dh_auditor_phrase }}{{ 'audit.history.context_separator'|trans(domain='auditor') }}</span>
+{% endif %}
 {% if shorten ?? null %}
     <span>{{ row.phrase|dh_auditor_shorten(shorten)|dh_auditor_phrase }}</span>
 {% else %}
