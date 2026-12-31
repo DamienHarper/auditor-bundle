@@ -34,9 +34,18 @@ use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nyholm\BundleTest\TestKernel;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\Small;
+use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Toolbox\Event\ToolCallsRequested;
+use Symfony\AI\Platform\EventListener\TemplateRendererListener;
+use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
+use Symfony\AI\Platform\Message\TemplateRenderer\StringTemplateRenderer;
+use Symfony\AI\Platform\Message\TemplateRenderer\TemplateRendererRegistry;
+use Symfony\AI\Platform\Result\ResultInterface;
+use Symfony\AI\Platform\Result\TextResult;
 use Symfony\AI\Platform\Result\ToolCall;
+use Symfony\AI\Platform\Result\ToolCallResult;
+use Symfony\AI\Platform\Test\MockPlatformFactory;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
@@ -184,15 +193,25 @@ final class DHAuditorBundleTest extends KernelTestCase
         $dispatcher = $container->get('event_dispatcher');
         $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
 
-        $call = new ToolCall('call_1', 'refund_order');
-        $messages = new MessageBag();
-        $dispatcher->dispatch(new ToolCallsRequested([$call], [], $messages));
-        $toolbox->execute($call);
+        // the events of the platform (symfony/ai-agent 1.0.0-BETA1), with the listener that the Symfony AI bundle always adds
+        $dispatcher->addSubscriber(new TemplateRendererListener(new TemplateRendererRegistry([new StringTemplateRenderer()])));
+        $answers = [new ToolCallResult([new ToolCall('call_1', 'refund_order')]), new TextResult('Refunded.')];
+        $platform = MockPlatformFactory::createPlatform(static function () use (&$answers): ResultInterface {
+            return array_shift($answers) ?? new TextResult('');
+        }, eventDispatcher: $dispatcher);
+        $messages = new MessageBag(Message::ofUser('Refund my order.'));
+        new Agent($platform, 'gpt', toolbox: $toolbox)->call($messages)->getResult();
 
         $inner = $container->get('test.toolbox');
         $this->assertInstanceOf(RecordingToolbox::class, $inner);
         $this->assertSame('support', $inner->contexts['call_1']?->label);
         $this->assertSame($messages->getId()->toRfc4122(), $inner->contexts['call_1']->data['run'] ?? null);
+
+        // the event of the next versions
+        $call = new ToolCall('call_2', 'refund_order');
+        $dispatcher->dispatch(new ToolCallsRequested([$call], [], $messages));
+        $toolbox->execute($call);
+        $this->assertSame($messages->getId()->toRfc4122(), $inner->contexts['call_2']?->data['run'] ?? null);
     }
 
     public function testDoctrineProviderRegisteredWithAuditor(): void

@@ -108,6 +108,9 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Symfony\AI\Agent\Toolbox\Event\ToolCallsRequested;
 use Symfony\AI\Agent\Toolbox\ToolboxInterface;
+use Symfony\AI\Platform\Event\InvocationEvent;
+use Symfony\AI\Platform\Event\ModelRoutingEvent;
+use Symfony\AI\Platform\Event\ResultConvertedEvent;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -809,12 +812,21 @@ class DHAuditorBundle extends AbstractBundle
             $services->alias('dh_auditor.messenger.blame_context_middleware', BlameContextMiddleware::class);
         }
 
-        // run of the tool calls of the Symfony AI agents (see AttributeAgentToolsCompilerPass); 1.0.0-BETA1 has no such event
-        if (class_exists(ToolCallsRequested::class)) {
-            $services->set(AgentRunTracker::class)
+        // run of the tool calls of the Symfony AI agents (see AttributeAgentToolsCompilerPass)
+        if (class_exists(ResultConvertedEvent::class)) {
+            $tracker = $services->set(AgentRunTracker::class)
                 ->args([new Reference(BlameContextStack::class)])
-                ->tag('kernel.event_listener', ['event' => ToolCallsRequested::class, 'priority' => AgentRunTracker::PRIORITY])
+                ->tag('kernel.event_listener', ['event' => ModelRoutingEvent::class, 'method' => 'beforeListeners', 'priority' => AgentRunTracker::FIRST])
+                ->tag('kernel.event_listener', ['event' => ModelRoutingEvent::class, 'method' => 'afterListeners', 'priority' => AgentRunTracker::PRIORITY])
+                ->tag('kernel.event_listener', ['event' => InvocationEvent::class, 'method' => 'beforeListeners', 'priority' => AgentRunTracker::FIRST])
+                ->tag('kernel.event_listener', ['event' => InvocationEvent::class, 'method' => 'afterListeners', 'priority' => AgentRunTracker::PRIORITY])
+                ->tag('kernel.event_listener', ['event' => ResultConvertedEvent::class, 'method' => 'onResultConverted', 'priority' => AgentRunTracker::PRIORITY])
             ;
+
+            // symfony/ai-agent 1.0.0-BETA1 has no such event
+            if (class_exists(ToolCallsRequested::class)) {
+                $tracker->tag('kernel.event_listener', ['event' => ToolCallsRequested::class, 'priority' => AgentRunTracker::PRIORITY]);
+            }
         }
 
         // Twig extension (uses #[AsTwigFilter] attribute)
