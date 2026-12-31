@@ -610,8 +610,8 @@ why the others are not ([The Panel of the Profiler](../troubleshooting.md#-the-p
 > an audited table: about 0.1 ms per row of a bulk statement on MySQL and PostgreSQL, 0.5 to 0.8 ms more per
 > single-row statement. Doctrine Migrations and the purgers of Doctrine Fixtures run their statements on the same
 > connection: they are reported or audited too, or refused beyond `direct_queries_max_rows` (disable auditing around
-> them, or use `log`). Statements run on another connection, by triggers or by foreign key cascades, and `INSERT`
-> statements, are never seen. See the provider's
+> them, or use `log`). Statements run on another connection, by triggers or by foreign key cascades, are never seen.
+> See the provider's
 > [Direct queries](https://damienharper.github.io/auditor-docs/auditor-doctrine-provider/providers/doctrine/direct-queries)
 > page for how statements are recognized, every limit and the measures.
 
