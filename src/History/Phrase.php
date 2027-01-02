@@ -33,7 +33,7 @@ final readonly class Phrase implements \Stringable
      */
     public function __toString(): string
     {
-        $text = implode('', array_map(strval(...), $this->getParts()));
+        $text = implode('', \array_map(\strval(...), $this->getParts()));
 
         return null === $this->note || '' === $text ? $text : $text.' '.$this->note;
     }
@@ -43,7 +43,7 @@ final readonly class Phrase implements \Stringable
      */
     public static function of(Fragment|string ...$fragments): self
     {
-        $fragments = array_map(static fn (Fragment|string $fragment): Fragment => $fragment instanceof Fragment ? $fragment : Fragment::of([$fragment]), array_values($fragments));
+        $fragments = \array_map(static fn (Fragment|string $fragment): Fragment => $fragment instanceof Fragment ? $fragment : Fragment::of([$fragment]), array_values($fragments));
 
         return new self($fragments, $fragments[0]->icon ?? null);
     }

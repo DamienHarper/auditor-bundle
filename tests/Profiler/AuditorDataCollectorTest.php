@@ -167,7 +167,7 @@ final class AuditorDataCollectorTest extends ProfilerTestCase
         $rows = array_values(array_filter($collector->getAudited(), static fn (array $row): bool => Post::class === $row['class']));
 
         $this->assertSame([], $collector->getNotAudited());
-        $this->assertSame([['associate', 2], ['associate', 1], ['dissociate', 1], ['dissociate', 2]], array_map(static fn (array $row): array => [$row['type'], $row['entries']], $rows));
+        $this->assertSame([['associate', 2], ['associate', 1], ['dissociate', 1], ['dissociate', 2]], \array_map(static fn (array $row): array => [$row['type'], $row['entries']], $rows));
     }
 
     /**
@@ -236,7 +236,7 @@ final class AuditorDataCollectorTest extends ProfilerTestCase
             [Draft::class, 'insert', (string) $draft->id, $notAuditable],
             [Comment::class, 'insert', (string) $comment->getId(), 'auditing is disabled for the entity (#[Auditable(enabled: false)], its "enabled" option or disableAuditFor())'],
             [Draft::class, 'associate', (string) $draft->id, $notAuditable],
-        ], array_map(static fn (array $row): array => [$row['class'], $row['type'], $row['id'], $row['reason']], $rows));
+        ], \array_map(static fn (array $row): array => [$row['class'], $row['type'], $row['id'], $row['reason']], $rows));
         $this->assertSame(['not_audited', 'not_audited', 'not_audited'], array_column($rows, 'outcome'));
     }
 

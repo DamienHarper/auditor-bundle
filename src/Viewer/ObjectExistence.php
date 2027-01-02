@@ -50,7 +50,7 @@ final class ObjectExistence implements ResetInterface
         }
 
         foreach ($ids as $class => $classIds) {
-            foreach ($this->existing($class, array_map(strval(...), array_keys($classIds))) ?? [] as $id => $exists) {
+            foreach ($this->existing($class, \array_map(\strval(...), array_keys($classIds))) ?? [] as $id => $exists) {
                 $this->deleted[$class][$id] = !$exists;
             }
         }
@@ -91,7 +91,7 @@ final class ObjectExistence implements ResetInterface
         }
 
         $exists = array_fill_keys($ids, false);
-        $values = $integer ? array_values(array_map(intval(...), array_filter($ids, static fn (string $id): bool => 1 === preg_match('/^-?\d+$/', $id)))) : $ids;
+        $values = $integer ? array_values(\array_map(\intval(...), array_filter($ids, static fn (string $id): bool => 1 === preg_match('/^-?\d+$/', $id)))) : $ids;
         if ([] === $values) {
             return $exists;
         }

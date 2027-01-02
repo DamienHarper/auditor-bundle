@@ -148,7 +148,7 @@ final readonly class ObjectHistory
      */
     public function tables(string $class, bool $attached): array
     {
-        return array_values(array_unique(array_map($this->reader->getEntityAuditTableName(...), $this->entities($class, $attached))));
+        return array_values(array_unique(\array_map($this->reader->getEntityAuditTableName(...), $this->entities($class, $attached))));
     }
 
     /**

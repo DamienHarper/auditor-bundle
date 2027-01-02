@@ -265,7 +265,7 @@ final readonly class ExportController
      */
     private function flattenForCsv(array $data): array
     {
-        return array_values(array_map(
+        return array_values(\array_map(
             static fn (mixed $value): bool|float|int|string|null => \is_array($value)
                 ? json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
                 : (\is_scalar($value) || null === $value ? $value : null),

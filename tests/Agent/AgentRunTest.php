@@ -87,7 +87,7 @@ final class AgentRunTest extends TestCase
         $messages = new MessageBag(Message::ofUser('Refund my orders.'));
 
         $content = $agent->call($messages, ['stream' => $stream])->getContent();
-        $this->assertStringEndsWith('Done.', $stream ? implode('', array_map(static fn (mixed $delta): string => (string) $delta, iterator_to_array($content, false))) : $content);
+        $this->assertStringEndsWith('Done.', $stream ? implode('', \array_map(static fn (mixed $delta): string => (string) $delta, iterator_to_array($content, false))) : $content);
         $agent->call('Another question.')->getContent();
 
         $run = $messages->getId()->toRfc4122();
@@ -202,7 +202,7 @@ final class AgentRunTest extends TestCase
 
         $deltas = iterator_to_array($agent->call($messages, ['stream' => true])->getContent(), false);
 
-        $this->assertSame(['One moment.', 'Done.'], array_map(static fn (mixed $delta): string => (string) $delta, $deltas));
+        $this->assertSame(['One moment.', 'Done.'], \array_map(static fn (mixed $delta): string => (string) $delta, $deltas));
         $this->assertSame($messages->getId()->toRfc4122(), $this->runOf($inner, 'call_1'));
     }
 
@@ -220,7 +220,7 @@ final class AgentRunTest extends TestCase
             {
                 yield from [];
 
-                return array_map(fn (ToolCall $call): ToolResult => $this->stack->run(new BlameContext('token', 'api', [], new User('4', 'bob')), fn (): ToolResult => $this->toolbox->execute($call)), $toolCalls);
+                return \array_map(fn (ToolCall $call): ToolResult => $this->stack->run(new BlameContext('token', 'api', [], new User('4', 'bob')), fn (): ToolResult => $this->toolbox->execute($call)), $toolCalls);
             }
         };
         $agent = new Agent($this->platform([new ToolCallResult([new ToolCall('call_1', 'a')]), new TextResult('Done.')]), 'gpt', toolbox: $toolbox, toolExecutor: $executor);

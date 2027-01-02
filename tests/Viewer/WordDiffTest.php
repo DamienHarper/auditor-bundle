@@ -71,8 +71,8 @@ final class WordDiffTest extends TestCase
     {
         // each word replaced is a deletion and an insertion, the spaces stay
         $words = intdiv(WordDiff::MAX_EDITS, 2);
-        $old = implode(' ', array_map(static fn (int $i): string => 'a'.$i, range(1, $words)));
-        $new = implode(' ', array_map(static fn (int $i): string => 'b'.$i, range(1, $words)));
+        $old = implode(' ', \array_map(static fn (int $i): string => 'a'.$i, range(1, $words)));
+        $new = implode(' ', \array_map(static fn (int $i): string => 'b'.$i, range(1, $words)));
         $this->assertNotNull(WordDiff::diff($old, $new), 'MAX_EDITS edits are compared.');
 
         $this->assertNull(WordDiff::diff($old, $new.'!'), 'One more edit: within the word limit, but too different to compare.');
@@ -80,7 +80,7 @@ final class WordDiffTest extends TestCase
 
     public function testLongTextsWithChangesSpreadOver(): void
     {
-        $old = array_map(static fn (int $i): string => 'w'.($i % 37), range(1, WordDiff::MAX_WORDS));
+        $old = \array_map(static fn (int $i): string => 'w'.($i % 37), range(1, WordDiff::MAX_WORDS));
         $new = $old;
         for ($i = 0; $i < \count($new); $i += 10) {
             $new[$i] = 'changed';
@@ -103,8 +103,8 @@ final class WordDiffTest extends TestCase
         mt_srand(42);
         $alphabet = ['a', 'b', 'c', 'd'];
         for ($case = 0; $case < 500; ++$case) {
-            $old = array_map(static fn (): string => $alphabet[mt_rand(0, 3)], array_fill(0, mt_rand(0, 14), null));
-            $new = array_map(static fn (): string => $alphabet[mt_rand(0, 3)], array_fill(0, mt_rand(0, 14), null));
+            $old = \array_map(static fn (): string => $alphabet[mt_rand(0, 3)], array_fill(0, mt_rand(0, 14), null));
+            $new = \array_map(static fn (): string => $alphabet[mt_rand(0, 3)], array_fill(0, mt_rand(0, 14), null));
 
             /** @var list<array{0: string, 1: string}> $runs */
             $runs = $myers->invoke(null, $old, $new);
@@ -123,7 +123,7 @@ final class WordDiffTest extends TestCase
      */
     private function side(array $runs, string $without): string
     {
-        return implode('', array_map(static fn (array $run): string => $run[1], array_filter($runs, static fn (array $run): bool => $without !== $run[0])));
+        return implode('', \array_map(static fn (array $run): string => $run[1], array_filter($runs, static fn (array $run): bool => $without !== $run[0])));
     }
 
     /**

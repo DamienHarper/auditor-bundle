@@ -37,7 +37,7 @@ final class DatabaseIdentifierTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map(unlink(...), array_filter($this->files, is_file(...)));
+        \array_map(unlink(...), array_filter($this->files, is_file(...)));
         parent::tearDown();
     }
 

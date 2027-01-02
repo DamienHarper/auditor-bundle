@@ -59,7 +59,7 @@ final class Change
             return;
         }
 
-        $this->id = implode('-', array_map(
+        $this->id = implode('-', \array_map(
             static fn (mixed $value): string => \is_scalar($value) || $value instanceof \Stringable ? (string) $value : get_debug_type($value),
             $unitOfWork->getEntityIdentifier($this->entity),
         ));
@@ -79,7 +79,7 @@ final class Change
             'class' => $this->class,
             'id' => $this->id,
             'fields' => $this->fields,
-            'targets' => array_values(array_filter(array_map(static fn (Entry $entry): ?string => $entry->target, $this->entries), is_string(...))),
+            'targets' => array_values(array_filter(\array_map(static fn (Entry $entry): ?string => $entry->target, $this->entries), \is_string(...))),
             'entries' => Outcome::Audited === $outcome ? \count($this->writtenEntries()) : 0,
             'outcome' => $outcome->value,
             'reason' => $this->reason ?? $outcome->describe(),

@@ -135,6 +135,6 @@ trait AuditAssertionsTrait
 
         ksort($value);
 
-        return array_map(self::sortAuditValueKeys(...), $value);
+        return \array_map(self::sortAuditValueKeys(...), $value);
     }
 }

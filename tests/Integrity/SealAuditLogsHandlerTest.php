@@ -135,7 +135,7 @@ final class SealAuditLogsHandlerTest extends TestCase
             $checkpoints = $manager->getCheckpoints($auditTable);
             $this->assertCount(1, $checkpoints);
             $this->assertTrue($checkpoints[0]->isTimestampedBy('up'), 'The earlier checkpoints are timestamped.');
-            $this->assertSame([$checkpoints[0]->id], array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $log->read()), 'The earlier checkpoints are anchored.');
+            $this->assertSame([$checkpoints[0]->id], \array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $log->read()), 'The earlier checkpoints are anchored.');
         } finally {
             @unlink($path);
         }
@@ -206,7 +206,7 @@ final class SealAuditLogsHandlerTest extends TestCase
             touch($path);
             $this->writeAuthorAndPost();
             new SealAuditLogsHandler($this->provider, $logger, $log)(new SealAuditLogsMessage());
-            $this->assertSame(array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $manager->getCheckpoints($this->auditTable(Post::class))), array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $log->read()));
+            $this->assertSame(\array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $manager->getCheckpoints($this->auditTable(Post::class))), \array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $log->read()));
             $this->assertCount(2, $log->read());
             $appended = $logger->records('{count} checkpoint(s) of audit table "{table}" missing from the anchored copy appended to it.');
             $this->assertCount(1, $appended);

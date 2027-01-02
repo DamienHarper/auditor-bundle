@@ -78,8 +78,8 @@ final class HistoryPhraserTest extends TestCase
             'a renseigné Published at : 22 nov. 2026, 18:41',
             'a vidé Deadline (30 nov. 2026)',
             'a modifié Metadata (seo.description et tags)',
-        ], array_map(strval(...), $phrase->fragments), 'Fields in the order of their mapping, unmapped ones last.');
-        $this->assertSame(['text', 'status', 'toggle', 'edited', 'edited', 'json'], array_map(static fn (Fragment $fragment): ?string => $fragment->icon, $phrase->fragments));
+        ], \array_map(\strval(...), $phrase->fragments), 'Fields in the order of their mapping, unmapped ones last.');
+        $this->assertSame(['text', 'status', 'toggle', 'edited', 'edited', 'json'], \array_map(static fn (Fragment $fragment): ?string => $fragment->icon, $phrase->fragments));
         $this->assertSame('text', $phrase->icon, 'The icon of the phrase is the one of its main change.');
         $this->assertStringEndsWith(', a vidé Deadline (30 nov. 2026) et a modifié Metadata (seo.description et tags)', (string) $phrase);
     }
@@ -91,7 +91,7 @@ final class HistoryPhraserTest extends TestCase
 
         $this->assertSame('(requête SQL exécutée hors de l’ORM)', $phrase->note);
         $this->assertStringEndsWith(' (requête SQL exécutée hors de l’ORM)', (string) $phrase, 'The text of the phrase tells it.');
-        $this->assertStringNotContainsString('SQL', implode('', array_map(strval(...), $phrase->getParts())), 'The parts leave it to the templates.');
+        $this->assertStringNotContainsString('SQL', implode('', \array_map(\strval(...), $phrase->getParts())), 'The parts leave it to the templates.');
         $this->assertSame($phrase->note, $this->phraser('fr')->focus($phrase, Post::class, '2')->note, 'Kept when the changes of an object come first.');
         $this->assertSame($phrase->note, $this->phraser('fr')->shorten($phrase, 1)->note, 'Kept by a shortened phrase.');
 
@@ -154,7 +154,7 @@ final class HistoryPhraserTest extends TestCase
 
     public function testTheObjectOfADeletionIsDeletedByThePhrase(): void
     {
-        $references = static fn (Phrase $phrase): array => array_values(array_map(
+        $references = static fn (Phrase $phrase): array => array_values(\array_map(
             static fn (ObjectReference $reference): bool => $reference->deletedByThePhrase,
             array_filter($phrase->getParts(), static fn (PhrasePart $part): bool => $part instanceof ObjectReference),
         ));
@@ -262,7 +262,7 @@ final class HistoryPhraserTest extends TestCase
         $this->assertSame('created Comment “Nice” and changed Body on 2 Post: Post 2 and Post 1', (string) $phrase, 'Told the same way: once, naming the objects.');
         $this->assertCount(2, $phrase->fragments[1]->changes);
         $this->assertSame(['changed Body on 2 Post: ', '<Post#2 Post 2>', ' and ', '<Post#1 Post 1>'], $this->describeParts(new Phrase([$phrase->fragments[1]])));
-        $this->assertSame('a changé Body sur 2 Post : Post 1 et Post 2', (string) $this->phraser('fr')->phrase($this->item(...array_map(static fn (Change $change): Entry => $change->entry, $phrase->fragments[1]->changes))));
+        $this->assertSame('a changé Body sur 2 Post : Post 1 et Post 2', (string) $this->phraser('fr')->phrase($this->item(...\array_map(static fn (Change $change): Entry => $change->entry, $phrase->fragments[1]->changes))));
 
         $this->assertSame('changed Title of Post “Post 2”: c → d and changed Title of Post “Post 1”: a → b', (string) $this->phraser()->phrase($this->item(
             self::entry('update', Post::class, '1', ['title' => ['old' => 'a', 'new' => 'b']], 'Post 1', id: 2),
@@ -673,7 +673,7 @@ final class HistoryPhraserTest extends TestCase
         $this->assertNull($phraser->context($this->item(self::entry('remove', Comment::class, '9', [], 'spam'))), 'A creation or deletion names its object itself.');
         $this->assertNull($phraser->context($this->item(self::entry('insert', Tag::class, '1', [], 'a', id: 2), self::entry('insert', Tag::class, '2', [], 'b', id: 1))), 'So do several.');
         $this->assertNull($phraser->context($this->item(self::entry('update', Post::class, '1', ['title' => ['old' => 'A', 'new' => 'B']], 'A')), Post::class, '1'), 'Not in the history of that object.');
-        $this->assertSame(['sur l’article « ', '<Post#1 Why audit?>', ' »'], array_map(static fn (PhrasePart $part): string => $part instanceof ObjectReference ? '<Post#'.$part->id.' '.$part->label.'>' : (string) $part, $phraser->context($this->item(
+        $this->assertSame(['sur l’article « ', '<Post#1 Why audit?>', ' »'], \array_map(static fn (PhrasePart $part): string => $part instanceof ObjectReference ? '<Post#'.$part->id.' '.$part->label.'>' : (string) $part, $phraser->context($this->item(
             self::entry('update', Post::class, '1', ['title' => ['old' => 'A', 'new' => 'B']], 'Why audit?'),
         ))?->getParts() ?? []), 'The object is a reference.');
     }
@@ -788,7 +788,7 @@ final class HistoryPhraserTest extends TestCase
      */
     private function describeParts(Phrase $phrase): array
     {
-        return array_map(static fn (PhrasePart $part): string => match (true) {
+        return \array_map(static fn (PhrasePart $part): string => match (true) {
             $part instanceof ValuePart => '['.$part->value.']',
             $part instanceof ObjectReference => '<'.str_replace(['DH\Auditor\Tests\Provider\Doctrine\Fixtures\Entity\Standard\Blog\\'], '', $part->class).'#'.$part->id.' '.$part->label.'>',
             default => (string) $part,

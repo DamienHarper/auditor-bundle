@@ -102,7 +102,7 @@ final readonly class HistoryPhraser
         foreach ($this->groups($item) as $group) {
             $described = $group['described'];
             $groupFragments = $described->fragments ?? [$this->fragment($group['changes'], $group['bulk'], $group['named'], $several && !$this->isObject($group['changes'][0], $rootClass, $rootId))];
-            $toldChanges = array_merge(...array_map(static fn (Fragment $fragment): array => $fragment->changes, $groupFragments));
+            $toldChanges = array_merge(...\array_map(static fn (Fragment $fragment): array => $fragment->changes, $groupFragments));
 
             if (null === $icon && $mainChange instanceof Change && \in_array($mainChange, $toldChanges, true)) {
                 $icon = $described->icon ?? $groupFragments[0]->icon ?? null;
@@ -189,7 +189,7 @@ final readonly class HistoryPhraser
         }
 
         $kept = \array_slice($phrase->fragments, 0, $fragments);
-        $others = array_merge(...array_map(static fn (Fragment $fragment): array => $fragment->changes, \array_slice($phrase->fragments, $fragments)));
+        $others = array_merge(...\array_map(static fn (Fragment $fragment): array => $fragment->changes, \array_slice($phrase->fragments, $fragments)));
         // the changes left out (a fragment may tell several: a summary, merged elements), or the fragments without any
         $kept[] = new Fragment([new TextPart($this->trans('more_changes', ['%count%' => \count($others) > 0 ? \count($others) : $count - $fragments]))], $others);
 
@@ -289,7 +289,7 @@ final readonly class HistoryPhraser
                 continue;
             }
 
-            $fragments = array_map(static fn (Fragment $fragment): Fragment => [] === $fragment->changes ? new Fragment($fragment->parts, [$change], $fragment->icon) : $fragment, $phrase->fragments);
+            $fragments = \array_map(static fn (Fragment $fragment): Fragment => [] === $fragment->changes ? new Fragment($fragment->parts, [$change], $fragment->icon) : $fragment, $phrase->fragments);
             $tells = [];
             foreach ($fragments as $fragment) {
                 foreach ($fragment->changes as $toldChange) {
@@ -449,7 +449,7 @@ final readonly class HistoryPhraser
         $order = array_keys($changes);
         usort($order, static fn (int $a, int $b): int => $sortKeys[$a] <=> $sortKeys[$b]);
 
-        return array_map(static fn (int $index): Change => $changes[$index], $order);
+        return \array_map(static fn (int $index): Change => $changes[$index], $order);
     }
 
     private function bulkKey(Change $change): string
@@ -638,7 +638,7 @@ final readonly class HistoryPhraser
         switch ($change->kind) {
             case ChangeKind::Added:
             case ChangeKind::Removed:
-                $parameters['names'] = array_map(static function (Change $element): PhrasePart {
+                $parameters['names'] = \array_map(static function (Change $element): PhrasePart {
                     $label = self::objectLabel($element->newLabel ?? $element->oldLabel, (string) $element->getTargetClass(), (string) $element->getTargetId());
                     $class = $element->getTargetClass();
                     $id = $element->getTargetId();
@@ -649,7 +649,7 @@ final readonly class HistoryPhraser
                 break;
 
             case ChangeKind::Json:
-                $parameters['names'] = array_map(static fn (string $path): PhrasePart => new ValuePart($path), self::paths(\is_array($change->new) ? $change->new : []));
+                $parameters['names'] = \array_map(static fn (string $path): PhrasePart => new ValuePart($path), self::paths(\is_array($change->new) ? $change->new : []));
 
                 break;
 

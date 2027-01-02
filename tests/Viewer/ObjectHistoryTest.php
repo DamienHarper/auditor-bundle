@@ -39,7 +39,7 @@ final class ObjectHistoryTest extends TestCase
         $postId = $this->createCommentedPost();
         $history = new ObjectHistory(new Reader($this->provider));
 
-        $entities = static fn (array $entries): array => array_values(array_unique(array_map(ChangeExtractor::entityOf(...), $entries)));
+        $entities = static fn (array $entries): array => array_values(array_unique(\array_map(ChangeExtractor::entityOf(...), $entries)));
 
         $page = $history->page(Post::class, $postId, new HistoryFilters(), null, 100);
         $this->assertContains(Comment::class, $entities($page->entries), 'The comments of the post are part of its history.');
@@ -146,7 +146,7 @@ final class ObjectHistoryTest extends TestCase
             $this->assertSame(['alice'], array_column($history->authors(Post::class, $postId, false)['users'], 'name'));
         } finally {
             $comments->close();
-            array_map(unlink(...), array_filter([$copy, $copy.'2'], is_file(...)));
+            \array_map(unlink(...), array_filter([$copy, $copy.'2'], is_file(...)));
         }
     }
 

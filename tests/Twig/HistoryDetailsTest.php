@@ -157,7 +157,7 @@ final class HistoryDetailsTest extends KernelTestCase
         $crawler = $this->render([$this->collectionEntry('dissociate'), $this->collectionEntry('associate', 2)]);
 
         $cells = $crawler->filter('table > tbody > tr')->each(fn (Crawler $row): array => $row->filter('td')->each(fn (Crawler $cell): string => $this->text($cell)));
-        $changes = array_map(static fn (array $row): string => $row[2], $cells);
+        $changes = \array_map(static fn (array $row): string => $row[2], $cells);
         sort($changes);
 
         $this->assertSame(['+ Tag #5 “php”', '− Tag #5 “php”'], $changes);

@@ -46,7 +46,7 @@ final class WholeActions
      */
     public static function read(array $queries, array $transactions): array
     {
-        $share = self::share(array_map(static fn (TransactionSummary $transaction): int => $transaction->entries, $transactions));
+        $share = self::share(\array_map(static fn (TransactionSummary $transaction): int => $transaction->entries, $transactions));
         $rows = [];
         foreach ($queries as $entity => $query) {
             $entity = (string) $entity;
@@ -117,6 +117,6 @@ final class WholeActions
      */
     private static function rows(string $entity, array $entries): array
     {
-        return array_map(static fn (Entry $entry): array => ['entity' => $entity, 'entry' => $entry], array_values($entries));
+        return \array_map(static fn (Entry $entry): array => ['entity' => $entity, 'entry' => $entry], array_values($entries));
     }
 }

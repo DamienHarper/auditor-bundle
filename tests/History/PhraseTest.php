@@ -33,6 +33,6 @@ final class PhraseTest extends TestCase
      */
     private function text(array $parts): string
     {
-        return implode('', array_map(strval(...), $parts));
+        return implode('', \array_map(\strval(...), $parts));
     }
 }

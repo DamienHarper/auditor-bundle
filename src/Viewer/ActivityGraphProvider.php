@@ -223,7 +223,7 @@ final readonly class ActivityGraphProvider
         $generations = [];
 
         /** @var CacheItemInterface $item */
-        foreach ($this->cache->getItems(array_map(self::generationKey(...), $entities)) as $item) {
+        foreach ($this->cache->getItems(\array_map(self::generationKey(...), $entities)) as $item) {
             $generation = $item->isHit() ? $item->get() : null;
             if (!\is_string($generation)) {
                 $generation = bin2hex(random_bytes(8));
@@ -288,7 +288,7 @@ final readonly class ActivityGraphProvider
         // Normalize to 0-100
         $normalized = $raw;
         if ($max > 0) {
-            $normalized = array_map(static fn (int $v): int => (int) round(($v / $max) * 100), $raw);
+            $normalized = \array_map(static fn (int $v): int => (int) round(($v / $max) * 100), $raw);
         }
 
         return [

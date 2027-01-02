@@ -403,7 +403,7 @@ class DHAuditorBundle extends AbstractBundle
     {
         foreach (['integrity_timestamp_trusted_certificates', 'integrity_timestamp_untrusted_certificates'] as $option) {
             if (\is_array($options[$option] ?? null)) {
-                $options[$option] = array_map(static fn (mixed $path): mixed => \is_string($path) && !CheckpointAnchorListener::isAbsolutePath($path) ? mb_rtrim($projectDir, '/\\').'/'.$path : $path, $options[$option]);
+                $options[$option] = \array_map(static fn (mixed $path): mixed => \is_string($path) && !CheckpointAnchorListener::isAbsolutePath($path) ? mb_rtrim($projectDir, '/\\').'/'.$path : $path, $options[$option]);
             }
         }
 
@@ -1175,7 +1175,7 @@ class DHAuditorBundle extends AbstractBundle
     private function loadCheckpointAnchor(ServicesConfigurator $services, array $config): void
     {
         // built at each use: a publisher that cannot be built is the failure of that publisher only
-        $publishers = array_map(static fn (string $publisher): ServiceClosureArgument => new ServiceClosureArgument(new Reference($publisher)), $config['publishers']);
+        $publishers = \array_map(static fn (string $publisher): ServiceClosureArgument => new ServiceClosureArgument(new Reference($publisher)), $config['publishers']);
         if (null !== $config['path']) {
             $services->set('dh_auditor.integrity.anchor_log', NdjsonCheckpointLog::class)
                 ->factory([CheckpointAnchorListener::class, 'log'])
@@ -1505,7 +1505,7 @@ class DHAuditorBundle extends AbstractBundle
         }
 
         /** @var list<string> $publishers */
-        return ['path' => $path, 'publishers' => array_values(array_unique(array_map(static fn (string $publisher): string => mb_ltrim($publisher, '@'), $publishers)))];
+        return ['path' => $path, 'publishers' => array_values(array_unique(\array_map(static fn (string $publisher): string => mb_ltrim($publisher, '@'), $publishers)))];
     }
 
     /**

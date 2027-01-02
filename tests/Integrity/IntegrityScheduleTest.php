@@ -37,7 +37,7 @@ final class IntegrityScheduleTest extends TestCase
     {
         $messages = array_values(new IntegritySchedule('*/5 * * * *', '0 3 * * *')->getSchedule()->getRecurringMessages());
 
-        $this->assertSame(['*/5 * * * *', '0 3 * * *'], array_map(static fn (RecurringMessage $message): string => (string) $message->getTrigger(), $messages));
+        $this->assertSame(['*/5 * * * *', '0 3 * * *'], \array_map(static fn (RecurringMessage $message): string => (string) $message->getTrigger(), $messages));
         $dispatched = iterator_to_array($messages[1]->getProvider()->getMessages(new MessageContext('name', 'id', $messages[1]->getTrigger(), new \DateTimeImmutable())));
         $this->assertInstanceOf(VerifyAuditLogsMessage::class, $dispatched[0]);
 
