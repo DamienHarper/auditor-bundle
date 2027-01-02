@@ -29,7 +29,7 @@ final readonly class Fragment implements \Stringable
 
     public function __toString(): string
     {
-        return implode('', array_map(strval(...), $this->parts));
+        return implode('', \array_map(\strval(...), $this->parts));
     }
 
     /**
@@ -42,6 +42,6 @@ final readonly class Fragment implements \Stringable
      */
     public static function of(array $parts, array $changes = [], ?string $icon = null): self
     {
-        return new self(array_map(static fn (PhrasePart|string $part): PhrasePart => \is_string($part) ? new TextPart($part) : $part, $parts), $changes, $icon);
+        return new self(\array_map(static fn (PhrasePart|string $part): PhrasePart => \is_string($part) ? new TextPart($part) : $part, $parts), $changes, $icon);
     }
 }

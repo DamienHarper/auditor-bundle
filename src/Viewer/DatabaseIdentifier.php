@@ -37,7 +37,7 @@ final readonly class DatabaseIdentifier
             $connections[spl_object_id($connection)] = $connection;
         }
 
-        return hash('xxh128', serialize(array_map($this->describe(...), array_values($connections))));
+        return hash('xxh128', serialize(\array_map($this->describe(...), array_values($connections))));
     }
 
     /**
@@ -52,7 +52,7 @@ final readonly class DatabaseIdentifier
 
         // the parameters do not tell everything: a wrapper, a middleware or a statement may have switched since
         return [
-            array_map(static fn (string $name): mixed => $parameters[$name] ?? null, self::PARAMETERS),
+            \array_map(static fn (string $name): mixed => $parameters[$name] ?? null, self::PARAMETERS),
             $this->currentDatabase($connection),
         ];
     }

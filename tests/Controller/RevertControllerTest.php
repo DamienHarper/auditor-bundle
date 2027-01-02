@@ -275,7 +275,7 @@ final class RevertControllerTest extends WebTestCase
         $reverts = new ActionReverts($this->provider, self::createStub(AuthorizationCheckerInterface::class), self::getContainer()->get(HistoryPhraser::class), 'ROLE_REVERT');
         $refused = new Obstacle(ObstacleKind::Rejected, new Reference(Post::class, '1'), 'Post#1: "Hidden" is refused.');
         $read = fn (): array => [
-            array_map(static fn (array $change): array => [$change['old'], $change['new']], $reverts->operations($reverts->plan($hash, ConflictStrategy::Refuse), $this->createReader())[0]['changes']),
+            \array_map(static fn (array $change): array => [$change['old'], $change['new']], $reverts->operations($reverts->plan($hash, ConflictStrategy::Refuse), $this->createReader())[0]['changes']),
             $reverts->obstacles([$refused], $this->createReader())[0]['reason'],
         ];
         $shown = [[['"Edited"', '"Hidden"']], $refused->message];

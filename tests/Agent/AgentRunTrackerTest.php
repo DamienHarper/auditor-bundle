@@ -36,7 +36,7 @@ final class AgentRunTrackerTest extends TestCase
         $tracker(new ToolCallsRequested([$other], [], new MessageBag()));
 
         $run = ['id' => $messages->getId()->toRfc4122(), 'context' => $context];
-        $fiber = new \Fiber(static fn (): array => array_map($tracker->get(...), $calls));
+        $fiber = new \Fiber(static fn (): array => \array_map($tracker->get(...), $calls));
         $fiber->start();
         $this->assertSame([$run, $run], $fiber->getReturn(), 'A tool in a fiber does not see the context of the agent.');
         $this->assertNotSame($run['id'], $tracker->get($other)['id'] ?? null, 'Another call with the same id (some models number them from 1) has its own run.');

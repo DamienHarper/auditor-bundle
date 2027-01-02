@@ -86,8 +86,8 @@ final readonly class Overview
 
         // the latest actions; an entry without transaction id is an action of its own, already whole
         $latest = \array_slice(HistoryGrouper::byTransaction(array_column($rows, 'entry')), 0, $limit);
-        $keys = array_fill_keys(array_map(static fn (HistoryItem $item): string => $item->key, $latest), true);
-        $transactions = array_values(array_filter(array_map(static fn (HistoryItem $item): ?string => $item->entries[0]->transactionId, $latest), static fn (?string $id): bool => null !== $id));
+        $keys = array_fill_keys(\array_map(static fn (HistoryItem $item): string => $item->key, $latest), true);
+        $transactions = array_values(array_filter(\array_map(static fn (HistoryItem $item): ?string => $item->entries[0]->transactionId, $latest), static fn (?string $id): bool => null !== $id));
         $entries = array_values(array_filter($rows, static fn (array $row): bool => null === $row['entry']->transactionId && isset($keys[HistoryGrouper::transactionKey($row['entry'])])));
 
         // then the other ones read whole, across the tables (on the transaction_id index), WholeActions::MAX_ENTRIES at

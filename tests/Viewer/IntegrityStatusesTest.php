@@ -169,6 +169,6 @@ final class IntegrityStatusesTest extends TestCase
      */
     private function item(array ...$entries): HistoryItem
     {
-        return new HistoryItem('t', array_map(static fn (array $entry): Entry => Entry::fromArray(['id' => $entry[1], 'entity' => $entry[0], 'type' => 'update', 'object_id' => '1', 'diffs' => '{}', 'created_at' => new \DateTimeImmutable('2026-01-01')]), $entries));
+        return new HistoryItem('t', \array_map(static fn (array $entry): Entry => Entry::fromArray(['id' => $entry[1], 'entity' => $entry[0], 'type' => 'update', 'object_id' => '1', 'diffs' => '{}', 'created_at' => new \DateTimeImmutable('2026-01-01')]), $entries));
     }
 }

@@ -123,7 +123,7 @@ final readonly class SealAuditLogsHandler
         }
 
         if ([] !== $published) {
-            $this->logger->warning('{count} checkpoint(s) of audit table "{table}" missing from the anchored copy appended to it.', ['table' => $auditTable, 'count' => \count($published), 'checkpoints' => array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $published)]);
+            $this->logger->warning('{count} checkpoint(s) of audit table "{table}" missing from the anchored copy appended to it.', ['table' => $auditTable, 'count' => \count($published), 'checkpoints' => \array_map(static fn (Checkpoint $checkpoint): ?int => $checkpoint->id, $published)]);
         }
 
         return null;

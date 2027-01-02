@@ -135,7 +135,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
         $configuration = $container->get(DoctrineProviderConfiguration::class);
         $this->assertInstanceOf(DoctrineProviderConfiguration::class, $configuration);
         $authorities = $configuration->getTimestampAuthorities();
-        $this->assertSame(['https://tsa.example.com/tsr', 'other', 'fake'], array_map(static fn (TimestampAuthorityInterface $authority): string => $authority->getName(), $authorities));
+        $this->assertSame(['https://tsa.example.com/tsr', 'other', 'fake'], \array_map(static fn (TimestampAuthorityInterface $authority): string => $authority->getName(), $authorities));
         $this->assertInstanceOf(Rfc3161TimestampAuthority::class, $authorities[0]);
         $this->assertInstanceOf(FakeTimestampAuthority::class, $authorities[2]);
         $this->assertSame('1.2.3.4', new \ReflectionProperty(Rfc3161TimestampAuthority::class, 'policy')->getValue($authorities[1]));
@@ -188,7 +188,7 @@ final class IntegrityConfigurationTest extends KernelTestCase
             $publisher = $container->get('app.memory_publisher');
             $this->assertInstanceOf(MemoryCheckpointPublisher::class, $publisher);
             $this->assertSame([$checkpoint], $publisher->published, 'A publisher listed twice publishes once; one that cannot be built fails alone.');
-            $this->assertSame([7], array_map(static fn (Checkpoint $copy): ?int => $copy->id, new NdjsonCheckpointLog($path)->read()), 'The checkpoint is appended to the file of "anchor.path".');
+            $this->assertSame([7], \array_map(static fn (Checkpoint $copy): ?int => $copy->id, new NdjsonCheckpointLog($path)->read()), 'The checkpoint is appended to the file of "anchor.path".');
         } finally {
             @unlink($path);
         }

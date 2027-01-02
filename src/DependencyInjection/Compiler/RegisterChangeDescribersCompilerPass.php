@@ -63,7 +63,7 @@ final class RegisterChangeDescribersCompilerPass implements CompilerPassInterfac
 
         $container->getDefinition(HistoryPhraser::class)->setArgument(
             '$describers',
-            ServiceLocatorTagPass::register($container, array_map(static fn (string $id): Reference => new Reference($id), $describers)),
+            ServiceLocatorTagPass::register($container, \array_map(static fn (string $id): Reference => new Reference($id), $describers)),
         );
     }
 }

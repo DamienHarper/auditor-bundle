@@ -181,7 +181,7 @@ final readonly class ViewerController
             'entries' => \array_slice($entries, 0, self::MAX_ACTION_ENTRIES),
             'entryCount' => \count($entries),
             'tables' => $tables,
-            'objects' => \count(array_unique(array_map(static fn (array $e): string => $e['entity'].'#'.$e['entry']->objectId, $entries))),
+            'objects' => \count(array_unique(\array_map(static fn (array $e): string => $e['entity'].'#'.$e['entry']->objectId, $entries))),
             'ulidDate' => $this->ulidDate($hash)?->setTimezone($this->timezone($reader)),
             'root' => $root,
             'neighbours' => $neighbours,
@@ -665,7 +665,7 @@ final readonly class ViewerController
         $statuses = $this->integrity;
         $integrity = $sealed && $statuses instanceof IntegrityStatuses ? $statuses->ofItems($items, $integrity, $complete) : [];
 
-        return array_map(static fn (array $row): array => $row + ['sealed' => [] === $integrity ? null : $statuses->sealedAt($row['item'], $integrity)], $rows);
+        return \array_map(static fn (array $row): array => $row + ['sealed' => [] === $integrity ? null : $statuses->sealedAt($row['item'], $integrity)], $rows);
     }
 
     /**
@@ -922,7 +922,7 @@ final readonly class ViewerController
         // Get distinct types
         if ('' === $objectIdCondition && $connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
             // PostgreSQL reads the whole type index for a DISTINCT: each known type is looked up in it instead
-            $typesSql = implode(' UNION ALL ', array_map(
+            $typesSql = implode(' UNION ALL ', \array_map(
                 static fn (TransactionType $type): string => \sprintf(
                     "SELECT '%1\$s' AS type FROM (SELECT 1 FROM %2\$s WHERE type = '%1\$s' LIMIT 1) t_%1\$s",
                     $type->value,
@@ -957,7 +957,7 @@ final readonly class ViewerController
             );
 
             $usersResult = $connection->executeQuery($usersSql, $params)->fetchAllAssociative();
-            $users = array_map(static function (array $row): array {
+            $users = \array_map(static function (array $row): array {
                 $blameId = $row['blame_id'];
                 $blameUser = null;
 
@@ -981,7 +981,7 @@ final readonly class ViewerController
             );
 
             $usersResult = $connection->executeQuery($usersSql, $params)->fetchAllAssociative();
-            $users = array_map(static function (array $row): array {
+            $users = \array_map(static function (array $row): array {
                 $blameId = $row['blame_id'];
                 $blameUser = isset($row['blame_user']) && '' !== $row['blame_user'] ? $row['blame_user'] : null;
 

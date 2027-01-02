@@ -140,7 +140,7 @@ final class History
         $query = $this->query();
         if (!$query instanceof RootQuery) {
             // no history to read: the elements alone
-            $this->rows = array_map(static fn (HistoryElementInterface $element): array => ['row' => null, 'element' => $element], $elements);
+            $this->rows = \array_map(static fn (HistoryElementInterface $element): array => ['row' => null, 'element' => $element], $elements);
 
             return;
         }

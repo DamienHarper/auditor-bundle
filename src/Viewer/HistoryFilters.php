@@ -38,7 +38,7 @@ final readonly class HistoryFilters
         $value = static fn (string $name): ?string => '' === ($v = $request->query->getString($name)) ? null : $v;
 
         $what = $value('what');
-        if (null !== $what && !\in_array($what, array_map(static fn (TransactionType $type): string => $type->value, TransactionType::cases()), true)) {
+        if (null !== $what && !\in_array($what, \array_map(static fn (TransactionType $type): string => $type->value, TransactionType::cases()), true)) {
             throw new BadRequestHttpException(\sprintf('Unknown type "%s".', $what));
         }
 
@@ -48,7 +48,7 @@ final readonly class HistoryFilters
         }
 
         $days = $value('when');
-        if (null !== $days && !\in_array($days, array_map(strval(...), self::PERIODS), true)) {
+        if (null !== $days && !\in_array($days, \array_map(\strval(...), self::PERIODS), true)) {
             throw new BadRequestHttpException(\sprintf('Unknown period "%s".', $days));
         }
 

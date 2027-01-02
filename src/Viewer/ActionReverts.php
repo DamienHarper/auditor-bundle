@@ -98,7 +98,7 @@ final readonly class ActionReverts
      */
     public function operations(RevertPlan $plan, Reader $reader): array
     {
-        return array_map(function (RevertOperation $operation) use ($reader): array {
+        return \array_map(function (RevertOperation $operation) use ($reader): array {
             $changes = [];
             foreach ($operation->values as $field => $value) {
                 $changes[] = ['field' => $field, 'old' => $this->value($operation->previous[$field] ?? null), 'new' => $this->value($value)];
@@ -113,7 +113,7 @@ final readonly class ActionReverts
 
             if ($this->hidesHistory($operation->object, $reader)) {
                 $hide = static fn (mixed $value): ?string => null === $value ? null : self::HIDDEN;
-                $changes = array_map(static fn (array $change): array => ['old' => $hide($change['old']), 'new' => $hide($change['new'])] + $change, $changes);
+                $changes = \array_map(static fn (array $change): array => ['old' => $hide($change['old']), 'new' => $hide($change['new'])] + $change, $changes);
             }
 
             return ['kind' => $operation->kind->value, 'object' => $this->object($operation->object, $operation->label), 'changes' => $changes];
@@ -132,7 +132,7 @@ final readonly class ActionReverts
     {
         $readable = $reader->getReadableEntities();
 
-        return array_map(function (Obstacle $obstacle) use ($readable, $reader): array {
+        return \array_map(function (Obstacle $obstacle) use ($readable, $reader): array {
             if (!$obstacle->object instanceof Reference) {
                 // the whole action, which the reader sees; what the message holds may be out of the read scope
                 return ['kind' => $obstacle->kind->value, 'object' => null, 'field' => null, 'reason' => $this->hasReadScope() ? null : $obstacle->message];

@@ -165,7 +165,7 @@ final class ViewerControllerTest extends WebTestCase
             $keys[$entity] = [
                 'name' => mb_strtolower(mb_substr((string) mb_strrchr('\\'.$entity, '\\'), 1)),
                 // number of actions: distinct transactions
-                'count' => \count(array_unique(array_map(static fn (Entry $entry): ?string => $entry->transactionId, $reader->createQuery($entity, ['page_size' => null])->execute()))),
+                'count' => \count(array_unique(\array_map(static fn (Entry $entry): ?string => $entry->transactionId, $reader->createQuery($entity, ['page_size' => null])->execute()))),
                 'activity' => $latest instanceof Entry ? (int) $latest->createdAt?->getTimestamp() : 0,
             ];
         }
@@ -948,7 +948,7 @@ final class ViewerControllerTest extends WebTestCase
     {
         [$postId] = $this->createPostHistory();
         $this->login();
-        $actions = array_values(array_unique(array_map(
+        $actions = array_values(array_unique(\array_map(
             static fn (Entry $entry): ?string => $entry->transactionId,
             $this->createReader()->createQuery(Post::class, ['object_id' => $postId, 'page_size' => null])->execute(),
         )));
@@ -980,7 +980,7 @@ final class ViewerControllerTest extends WebTestCase
         $this->assertLessThanOrEqual(10, $recent->count());
 
         $reader = $this->createReader();
-        $actions = \count(array_unique(array_map(static fn (Entry $entry): ?string => $entry->transactionId, $reader->createQuery(Post::class, ['page_size' => null])->execute())));
+        $actions = \count(array_unique(\array_map(static fn (Entry $entry): ?string => $entry->transactionId, $reader->createQuery(Post::class, ['page_size' => null])->execute())));
         $row = $crawler->filter('tr[data-dh-auditor-entity]')->reduce(static fn (Crawler $tr): bool => Post::class === $tr->attr('data-dh-auditor-entity'));
         $this->assertSame((string) $actions, mb_trim($row->filter('td')->eq(1)->text()), 'Entities count their actions.');
     }
@@ -1014,7 +1014,7 @@ final class ViewerControllerTest extends WebTestCase
     public function testActionOfALegacyTransactionInAHistory(): void
     {
         [$postId] = $this->createPostHistory();
-        $actions = array_values(array_unique(array_map(
+        $actions = array_values(array_unique(\array_map(
             static fn (Entry $entry): ?string => $entry->transactionId,
             $this->createReader()->createQuery(Post::class, ['object_id' => $postId, 'page_size' => null])->execute(),
         )));
@@ -2009,7 +2009,7 @@ final class ViewerControllerTest extends WebTestCase
         $connection = $this->provider->getStorageServiceForEntity($entity)->getEntityManager()->getConnection();
         $table = $this->createReader()->getEntityAuditTableName($entity);
 
-        return array_map(intval(...), $connection->fetchFirstColumn('SELECT id FROM '.$table.' WHERE object_id = ? ORDER BY id', [(string) $id]));
+        return \array_map(\intval(...), $connection->fetchFirstColumn('SELECT id FROM '.$table.' WHERE object_id = ? ORDER BY id', [(string) $id]));
     }
 
     /**

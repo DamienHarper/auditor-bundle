@@ -35,7 +35,7 @@ final class CheckpointAnchorListenerTest extends TestCase
         // each failure is logged at once: a listener of the application that fails afterwards keeps throwFailure() from
         // running
         $failures = $logger->records('The checkpoint #{checkpoint} of audit table "{table}" could not be copied outside the database: {error}');
-        $this->assertSame(['The publisher is down.', 'Not buildable.'], array_map(static fn (array $record): mixed => $record['context']['error'], $failures));
+        $this->assertSame(['The publisher is down.', 'Not buildable.'], \array_map(static fn (array $record): mixed => $record['context']['error'], $failures));
         $this->assertSame('error', $failures[0]['level']);
         $this->assertSame(1, $failures[0]['context']['checkpoint']);
         $this->assertSame('post_audit', $failures[0]['context']['table']);

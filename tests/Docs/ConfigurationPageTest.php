@@ -36,7 +36,7 @@ final class ConfigurationPageTest extends TestCase
         }
 
         preg_match_all('/^### (.+)$/m', $match[1], $headings);
-        $documented = array_merge(...array_map(static fn (string $heading): array => preg_split('/\s*[,\/]\s*/', $heading) ?: [], $headings[1]));
+        $documented = array_merge(...\array_map(static fn (string $heading): array => preg_split('/\s*[,\/]\s*/', $heading) ?: [], $headings[1]));
 
         $this->assertSame([], array_values(array_diff($this->options($level), $documented)), \sprintf('Options without a "###" section under "%s" in docs/configuration/index.md.', $section));
     }

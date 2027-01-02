@@ -42,7 +42,7 @@ final readonly class Entry
         $this->direct = true === ($diffs['direct'] ?? null);
         $target = \is_array($diffs['target'] ?? null) ? $diffs['target'] : null;
         if (null === $target) {
-            $this->fields = array_map(strval(...), array_keys(\is_array($diffs['changes'] ?? null) ? $diffs['changes'] : []));
+            $this->fields = \array_map(\strval(...), array_keys(\is_array($diffs['changes'] ?? null) ? $diffs['changes'] : []));
             $this->target = null;
 
             return;

@@ -49,7 +49,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
 
         new VerifyAuditLogsHandler($this->provider, $dispatcher, logger: $logger)(new VerifyAuditLogsMessage());
 
-        $this->assertSame([$this->auditTable(Author::class), $this->auditTable(Post::class)], array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports));
+        $this->assertSame([$this->auditTable(Author::class), $this->auditTable(Post::class)], \array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports));
         $this->assertTrue($reports[0]->isValid());
         $records = $logger->records('Audit table "{table}" verified: {entries} entries, no violation.');
         $this->assertCount(2, $records);
@@ -213,8 +213,8 @@ final class VerifyAuditLogsHandlerTest extends TestCase
             new VerifyAuditLogsHandler($this->provider, $dispatcher, anchor: $log, logger: $logger)(new VerifyAuditLogsMessage());
             $this->assertCount(2 * $tables, $reports, 'The tables are verified.');
             $violations = static fn (array $reports): array => array_combine(
-                array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports),
-                array_map(static fn (IntegrityReport $report): array => array_map(static fn (Violation $violation): string => $violation->kind->value.': '.$violation->message, $report->getViolations()), $reports),
+                \array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports),
+                \array_map(static fn (IntegrityReport $report): array => \array_map(static fn (Violation $violation): string => $violation->kind->value.': '.$violation->message, $report->getViolations()), $reports),
             );
             $missing = $violations(\array_slice($reports, $tables, $tables));
             $this->assertSame(['anchor_unavailable: The anchored copy of the checkpoints does not exist, although the table has checkpoints: they were never published, or the copy was deleted.'], $missing[$this->auditTable(Post::class)]);
@@ -269,7 +269,7 @@ final class VerifyAuditLogsHandlerTest extends TestCase
         $this->assertCount(1, $logger->records('Audit table "{table}" could not be verified: {error}'));
         $this->assertCount(1, $logger->records('Audit table "{table}" verified: {entries} entries, no violation.'), 'The other tables are verified.');
         // reported as unverifiable in the event, so that the listeners that alert on a violation alert on it
-        $this->assertSame([$this->auditTable(Author::class), $this->auditTable(Post::class)], array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports));
+        $this->assertSame([$this->auditTable(Author::class), $this->auditTable(Post::class)], \array_map(static fn (IntegrityReport $report): string => $report->auditTable, $reports));
         $this->assertFalse($reports[0]->isValid());
         $this->assertSame(ViolationKind::Unverifiable, $reports[0]->getViolations()[0]->kind);
         $this->assertSame('The table could not be verified: '.$thrown->getMessage(), $reports[0]->getViolations()[0]->message);

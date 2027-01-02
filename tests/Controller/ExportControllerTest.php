@@ -111,7 +111,7 @@ final class ExportControllerTest extends WebTestCase
         $content = $this->client->getInternalResponse()->getContent();
 
         $this->assertStringContainsString('say \""hi\"" \\\\', $content);
-        $lines = array_map(static fn (string $line): array => str_getcsv($line, escape: ''), explode("\n", mb_rtrim($content, "\n")));
+        $lines = \array_map(static fn (string $line): array => str_getcsv($line, escape: ''), explode("\n", mb_rtrim($content, "\n")));
         $this->assertCount(2, $lines);
         $row = array_combine($lines[0], $lines[1]);
         $diffs = json_decode((string) $row['diffs'], true, 512, JSON_THROW_ON_ERROR);
